@@ -271,7 +271,18 @@
       halftone: clamp((f.halftone || 0) * strength, 0, 1),
       canvas: clamp((f.canvas || 0) * strength, 0, 1),
       paper: clamp((f.paper || 0) * strength, 0, 1),
-      colorPop: clamp((f.colorPop || 0) * strength, 0, 1)
+      colorPop: clamp((f.colorPop || 0) * strength, 0, 1),
+      // --- artistic upgrades (v1.1): palette gradient-mapping, watercolor
+      // blotch pooling, crosshatch screening, light leak, soft thick lines
+      palette: f.palette || null,
+      paletteAmt: clamp((f.paletteAmt == null ? (f.palette ? 1 : 0) : f.paletteAmt) * strength, 0, 1),
+      blotch: clamp((f.blotch || 0) * strength, 0, 1),
+      hatch: clamp((f.hatch || 0) * strength, 0, 1),
+      lightLeak: clamp((f.lightLeak || 0) * strength, 0, 1),
+      leakColor: f.leakColor || [255, 170, 90],
+      leakPos: f.leakPos || [0.12, 0.08],
+      lineSoft: clamp((f.lineSoft || 0) * strength, 0, 1),
+      paperRGB: f.paperRGB || null
     };
     if (f.posterize) {
       fx.posterizeLevels = f.posterize;
@@ -359,7 +370,8 @@
 
     // 4) per-pixel colour grade fx
     var hasGrade = fx.mono > 0.001 || fx.sepia > 0.001 || fx.duotoneAmt > 0.001 ||
-      fx.tealOrange > 0.001 || fx.cross > 0.001 || fx.hdr > 0.001 || fx.neon > 0.001 || fx.colorPop > 0.001;
+      fx.tealOrange > 0.001 || fx.cross > 0.001 || fx.hdr > 0.001 || fx.neon > 0.001 || fx.colorPop > 0.001 ||
+      (fx.palette && fx.paletteAmt > 0.001);
     if (hasGrade) {
       function scurve(v, k) { var n2 = v / 255; var y2 = n2 + k * (n2 - 0.5) * n2 * (1 - n2) * 2.2; return 255 * (y2 < 0 ? 0 : (y2 > 1 ? 1 : y2)); }
       for (i = 0; i < cur.length; i += 4) {
@@ -420,7 +432,16 @@
           r = lerp(r, sr2, a6); g = lerp(g, sg2, a6); b = lerp(b, sb2, a6);
           lum = 0.299 * r + 0.587 * g + 0.114 * b; ln = lum / 255;
         }
-        if (fx.duotoneAmt > 0.001) {
+        if (fx.palette && fx.palette.length >= 2 && fx.paletteAmt > 0.001) {
+          // multi-stop gradient map (pop art / vintage poster / abstract)
+          var pal = fx.palette, stops = pal.length - 1;
+          var pt = clamp(Math.pow(ln, 0.92) * stops, 0, stops - 0.0001);
+          var pi = Math.floor(pt), pf = pt - pi;
+          var pr2 = lerp(pal[pi][0], pal[pi + 1][0], pf);
+          var pg2 = lerp(pal[pi][1], pal[pi + 1][1], pf);
+          var pb2 = lerp(pal[pi][2], pal[pi + 1][2], pf);
+          r = lerp(r, pr2, fx.paletteAmt); g = lerp(g, pg2, fx.paletteAmt); b = lerp(b, pb2, fx.paletteAmt);
+        } else if (fx.duotoneAmt > 0.001) {
           var a7 = fx.duotoneAmt;
           var t = Math.pow(ln, 0.9);
           var dr2 = lerp(fx.duotoneDark[0], fx.duotoneLight[0], t);
@@ -448,6 +469,54 @@
             - fx.canvas * (weave * 0.055 + hn * 0.07)
             + fx.paper * ((hn - 0.35) * 0.10);
           cur[ii3] *= factor; cur[ii3 + 1] *= factor; cur[ii3 + 2] *= factor;
+        }
+      }
+    }
+
+    // 5b) watercolor blotch pooling, crosshatch screening, light leak (spatial)
+    if (fx.blotch > 0.001 || fx.hatch > 0.001 || fx.lightLeak > 0.001) {
+      var blotchCell = Math.max(24, Math.min(w, h) / 8);
+      var leakX = fx.leakPos[0] * w, leakY = fx.leakPos[1] * h;
+      var diag = Math.sqrt(w * w + h * h);
+      for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+          var si2 = (y * w + x) * 4;
+          if (fx.blotch > 0.001) {
+            // low-frequency deterministic pigment pooling (bilinear over a coarse hash grid)
+            var gx2 = x / blotchCell, gy2 = y / blotchCell;
+            var gx0 = Math.floor(gx2), gy0 = Math.floor(gy2);
+            var fxr = gx2 - gx0, fyr = gy2 - gy0;
+            var v00 = hash(gx0 * 12.9898 + gy0 * 78.233), v10 = hash((gx0 + 1) * 12.9898 + gy0 * 78.233);
+            var v01 = hash(gx0 * 12.9898 + (gy0 + 1) * 78.233), v11 = hash((gx0 + 1) * 12.9898 + (gy0 + 1) * 78.233);
+            var bv = lerp(lerp(v00, v10, fxr), lerp(v01, v11, fxr), fyr) - 0.5;
+            var bf = 1 + bv * 0.42 * fx.blotch;
+            cur[si2] *= bf; cur[si2 + 1] *= bf; cur[si2 + 2] *= bf;
+          }
+          if (fx.hatch > 0.001) {
+            var hlum = 0.299 * cur[si2] + 0.587 * cur[si2 + 1] + 0.114 * cur[si2 + 2];
+            var dark = 1 - hlum / 255;
+            var inkAmt = 0;
+            if (dark > 0.22 && ((x + y) % 7) < 2) inkAmt = Math.max(inkAmt, 0.62);
+            if (dark > 0.45 && (((x - y) % 7) + 7) % 7 < 2) inkAmt = Math.max(inkAmt, 0.85);
+            if (dark > 0.68 && (x % 7) < 2) inkAmt = Math.max(inkAmt, 1.0);
+            if (inkAmt > 0) {
+              var ha2 = inkAmt * fx.hatch;
+              cur[si2]     = lerp(cur[si2], hlum * 0.18, ha2);
+              cur[si2 + 1] = lerp(cur[si2 + 1], hlum * 0.18, ha2);
+              cur[si2 + 2] = lerp(cur[si2 + 2], hlum * 0.2, ha2);
+            }
+          }
+          if (fx.lightLeak > 0.001) {
+            var ldx = x - leakX, ldy = y - leakY;
+            var ld = Math.sqrt(ldx * ldx + ldy * ldy) / diag;
+            var fall = Math.pow(Math.max(0, 1 - ld * 1.35), 2);
+            if (fall > 0) {
+              var la = fall * fx.lightLeak * 0.55;
+              cur[si2]     += fx.leakColor[0] * la * (1 - cur[si2] / 255);
+              cur[si2 + 1] += fx.leakColor[1] * la * (1 - cur[si2 + 1] / 255);
+              cur[si2 + 2] += fx.leakColor[2] * la * (1 - cur[si2 + 2] / 255);
+            }
+          }
         }
       }
     }
@@ -492,13 +561,40 @@
     // 7) Sobel edge work: sketch + drawn outlines
     if (fx.edge > 0.001 || fx.sketch > 0.001) {
       var mag = sobelEdges(cur, w, h);
+      if (fx.lineSoft > 0.001) {
+        // thicken/soften lines (charcoal smudge, soft pencil): separable float box blur
+        var lr = Math.max(1, Math.round(1 + fx.lineSoft * 2));
+        var mtmp = new Float32Array(mag.length);
+        var mx2, my2;
+        var mpref = new Float32Array(Math.max(w, h) + 1);
+        for (my2 = 0; my2 < h; my2++) {
+          var mrow = my2 * w;
+          mpref[0] = 0;
+          for (mx2 = 0; mx2 < w; mx2++) mpref[mx2 + 1] = mpref[mx2] + mag[mrow + mx2];
+          for (mx2 = 0; mx2 < w; mx2++) {
+            var mx0 = Math.max(0, mx2 - lr), mx1 = Math.min(w - 1, mx2 + lr);
+            mtmp[mrow + mx2] = (mpref[mx1 + 1] - mpref[mx0]) / (mx1 - mx0 + 1);
+          }
+        }
+        var mout2 = new Float32Array(mag.length);
+        for (mx2 = 0; mx2 < w; mx2++) {
+          mpref[0] = 0;
+          for (my2 = 0; my2 < h; my2++) mpref[my2 + 1] = mpref[my2] + mtmp[my2 * w + mx2];
+          for (my2 = 0; my2 < h; my2++) {
+            var my0 = Math.max(0, my2 - lr), my1 = Math.min(h - 1, my2 + lr);
+            mout2[my2 * w + mx2] = (mpref[my1 + 1] - mpref[my0]) / (my1 - my0 + 1);
+          }
+        }
+        mag = mout2;
+      }
+      var paperBase = fx.paperRGB || [250, 245, 235];
       for (i = 0; i < w * h; i++) {
         var o3 = i * 4;
         var m = Math.pow(clamp(mag[i], 0, 1.2), 0.8);
         if (fx.sketch > 0.001) {
           var val = clamp(242 - m * 330, 16, 242);
           var paperScale = val / 242;
-          var pr = 250 * paperScale, pg = 245 * paperScale, pb = 235 * paperScale;
+          var pr = paperBase[0] * paperScale, pg = paperBase[1] * paperScale, pb = paperBase[2] * paperScale;
           var sa = fx.sketch;
           cur[o3] = lerp(cur[o3], pr, sa);
           cur[o3 + 1] = lerp(cur[o3 + 1], pg, sa);

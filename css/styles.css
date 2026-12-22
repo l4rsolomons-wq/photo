@@ -435,3 +435,111 @@ body.dragging #dropVeil{display:flex !important}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
+
+/* ================================================================
+   v1.1 — Mobile / tablet adaptation, touch, fullscreen, offline UI
+   ================================================================ */
+#mobileNav{display:none}
+#btnExitFs{
+  position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:120;
+  background:rgba(20,21,27,.92);color:#fff;border:1px solid var(--border);
+  padding:9px 14px;border-radius:22px;font-weight:700;font-size:13px;box-shadow:var(--shadow);
+}
+#updateBanner{
+  position:fixed;top:calc(var(--toolbar-h) + 10px);left:50%;transform:translateX(-50%);z-index:130;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+  background:#23242e;border:1px solid #3a4a63;color:var(--text);
+  padding:10px 14px;border-radius:13px;font-size:12.5px;font-weight:600;box-shadow:var(--shadow);
+  max-width:min(94vw,640px);text-align:center;
+}
+#updateBanner .cta-btn.small,#updateBanner .ghost-btn.small{padding:6px 12px;font-size:12px}
+.net-dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.net-dot.online{background:var(--green)}
+.net-dot.offline{background:var(--amber)}
+.net-text{font-weight:700;font-size:11.5px;color:var(--text-dim);white-space:nowrap}
+.net-text.offline{color:var(--amber)}
+.offline-ready{font-size:11px;font-weight:700;color:#8fd8ae;border:1px solid #2c4a3a;background:#182420;padding:2px 8px;border-radius:14px;white-space:nowrap}
+body.fs-preview #toolbar,body.fs-preview #iconRail,body.fs-preview #leftPanel,
+body.fs-preview #inspector,body.fs-preview #workspaceBar,body.fs-preview #mobileNav{display:none !important}
+body.fs-preview #appBody{height:100dvh}
+body.fs-preview #stageScroll{background:#000;padding:6px}
+.adj-group-head{cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px}
+.adj-group-head .chev{font-size:10px;color:var(--text-faint);transition:transform .18s}
+.adj-group-body{overflow:hidden;transition:opacity .18s}
+.adj-group-body.collapsed{display:none}
+.adj-group-head.collapsed .chev{transform:rotate(-90deg)}
+#stage{touch-action:none}
+#cropOverlay{touch-action:none}
+
+/* touch devices everywhere: bigger targets */
+@media (pointer:coarse){
+  input[type="range"]{height:28px}
+  input[type="range"]::-webkit-slider-thumb{width:24px;height:24px;margin-top:-10px}
+  input[type="range"]::-webkit-slider-runnable-track{height:6px}
+  input[type="range"].big-range::-webkit-slider-thumb{width:26px;height:26px;margin-top:-10px}
+  .crop-handle{width:24px;height:24px;left:auto}
+  .crop-handle[data-h="nw"]{left:-13px;top:-13px}
+  .crop-handle[data-h="ne"]{right:-13px;top:-13px}
+  .crop-handle[data-h="sw"]{left:-13px;bottom:-13px}
+  .crop-handle[data-h="se"]{right:-13px;bottom:-13px}
+  .tool-btn{min-height:40px}
+  .icon-btn{width:38px;height:38px}
+  .adj-row{padding:5px 0}
+  .adj-row .val-input{height:30px}
+}
+
+/* tablet portrait: icon rail + panels as drawers, workspace takes the rest */
+@media (max-width:1024px) and (orientation:portrait){
+  :root{--left-w:236px}
+  #inspector{width:min(300px,86vw)}
+}
+
+/* mobile portrait/landscape phones */
+@media (max-width:760px){
+  body{display:flex;flex-direction:column}
+  #toolbar{flex:none;height:50px;padding:0 8px}
+  #appBody{flex:1;height:auto;min-height:0}
+  #iconRail{display:none}
+  #mobileNav{
+    display:flex;flex:none;background:var(--panel);border-top:1px solid var(--border);
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom));gap:2px;z-index:65;
+  }
+  .mnav-btn{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    min-height:52px;padding:6px 2px 4px;border-radius:10px;color:var(--text-faint);
+    font-size:10px;font-weight:700;letter-spacing:.02em;
+  }
+  .mnav-btn svg{width:21px;height:21px}
+  .mnav-btn.active{color:var(--accent);background:#24314a}
+  /* panels become bottom sheets above the mobile nav */
+  #leftPanel{
+    position:fixed;left:0;right:0;top:auto;width:auto;bottom:calc(60px + env(safe-area-inset-bottom));
+    max-height:54dvh;border-right:none;border-top:1px solid var(--border);border-radius:16px 16px 0 0;
+    transform:translateY(8px);z-index:64;
+  }
+  #inspector{
+    position:fixed;left:0;right:0;top:auto;width:auto;border-left:none;
+    bottom:calc(60px + env(safe-area-inset-bottom));max-height:62dvh;
+    border-top:1px solid var(--border);border-radius:16px 16px 0 0;
+    transform:translateY(105%);z-index:66;
+  }
+  #inspector.open{transform:none}
+  /* swipeable preset library */
+  .preset-grid{
+    display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;
+    padding:2px 2px 12px;margin:0 -2px;-webkit-overflow-scrolling:touch;
+  }
+  .preset-card{flex:0 0 136px;scroll-snap-align:start}
+  .preset-card img{height:96px}
+  #workspaceBar{
+    flex-wrap:nowrap;overflow-x:auto;gap:10px;padding:4px 8px calc(4px + env(safe-area-inset-bottom));
+    scrollbar-width:none;
+  }
+  #workspaceBar::-webkit-scrollbar{display:none}
+  .workspace-meta{margin-left:0;flex:none}
+  .compare-group{flex:none}
+  .zoom-group{flex:none}
+  #stageScroll{padding:10px}
+  .empty-card{padding:26px 18px 22px}
+  .empty-card h1{font-size:18px}
+}

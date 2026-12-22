@@ -50,8 +50,15 @@ function meanAbsDiff(a, b) {
 function mean(data) { let s = 0, n = 0; for (let i = 0; i < data.length; i += 4) { s += data[i] + data[i + 1] + data[i + 2]; n += 3; } return s / n; }
 
 const src = makeImage(96, 72);
-check('preset count >= 77', PP.PRESETS.length >= 77, 'got ' + PP.PRESETS.length);
-check('categories = 8', PP.CATEGORIES.length === 8);
+check('preset count = 115 (77 original + 38 new)', PP.PRESETS.length === 115, 'got ' + PP.PRESETS.length);
+check('categories = 10', PP.CATEGORIES.length === 10, PP.CATEGORIES.map(c => c.id).join(','));
+['watercolor', 'artistic', 'painting', 'illustration'].forEach(id => {
+  check('category exists: ' + id, PP.CATEGORIES.some(c => c.id === id));
+});
+check('watercolor has 10 presets', PP.PRESETS.filter(p => p.category === 'watercolor').length === 10);
+check('artistic has 15 presets', PP.PRESETS.filter(p => p.category === 'artistic').length === 15);
+const idSet = new Set(PP.PRESETS.map(p => p.id));
+check('no duplicate preset ids', idSet.size === PP.PRESETS.length);
 const catIds = new Set(PP.CATEGORIES.map(c => c.id));
 PP.PRESETS.forEach(p => check('valid category: ' + p.id, catIds.has(p.category)));
 
@@ -172,6 +179,90 @@ check('buildParams strength blend', bp.saturation === 22.5 && bp.contrast === 16
 
 // sketch output is mostly bright paper
 check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, 'mean=' + mean(outputs.get('sketch-effect').data).toFixed(1));
+
+/* ---- v1.1 artistic fx ---- */
+{
+  // palette gradient-mapping: mid-luminance maps to the middle stop colour
+  const pal = E.stageFx(cloneImg(src), { palette: [[0, 0, 0], [255, 0, 0], [255, 255, 255]], paletteAmt: 1 }, 1, {});
+  const mi = (36 * 96 + 48) * 4;
+  check('palette maps midtone to red stop', pal.data[mi] > 200 && pal.data[mi + 1] < 90 && pal.data[mi + 2] < 90,
+    [pal.data[mi], pal.data[mi + 1], pal.data[mi + 2]].join(','));
+  const pop = outputs.get('pop-art');
+  check('pop-art preset uses palette (saturated)', meanAbsDiff(src, pop) > 12);
+}
+{
+  // crosshatch: darkens shadow areas with a woven line pattern (high local variance)
+  const hatch = E.stageFx(cloneImg(src), { mono: 1, hatch: 1 }, 1, {});
+  let darkPx = 0, tot = 0;
+  for (let i = 0; i < hatch.data.length; i += 4) { if (hatch.data[i] < 70) darkPx++; tot++; }
+  check('crosshatch lays ink in shadows', darkPx / tot > 0.08, (darkPx / tot).toFixed(2));
+  const plain = E.stageFx(cloneImg(src), { mono: 1 }, 1, {});
+  check('crosshatch darker than plain mono', mean(hatch.data) < mean(plain.data) - 3);
+}
+{
+  // watercolor blotch: uneven pooling changes local brightness non-uniformly
+  const bl = E.stageFx(cloneImg(src), { blotch: 1 }, 1, {});
+  check('blotch alters pixels', meanAbsDiff(src, bl) > 2);
+  const wc = outputs.get('classic-watercolor');
+  check('classic watercolor active', meanAbsDiff(src, wc) > 2);
+}
+{
+  // light leak warms the leak corner much more than the opposite corner
+  const lk = E.stageFx(cloneImg(src), { lightLeak: 1, leakColor: [255, 170, 90], leakPos: [0.12, 0.08] }, 1, {});
+  const near = (2 * 96 + 2) * 4, far = (69 * 96 + 93) * 4;
+  const nearGain = (lk.data[near] - src.data[near]) + (lk.data[near + 1] - src.data[near + 1]);
+  const farGain = Math.abs(lk.data[far] - src.data[far]) + Math.abs(lk.data[far + 1] - src.data[far + 1]);
+  check('light leak brightens its corner', nearGain > 40 && nearGain > farGain * 2, nearGain + '/' + farGain);
+}
+{
+  // charcoal paper is darker than pencil paper; ink lines are crisp (less soft)
+  const charcoal = outputs.get('charcoal-drawing');
+  const pencil = outputs.get('pencil-sketch-art');
+  check('charcoal paper darker than pencil paper', mean(charcoal.data) < mean(pencil.data),
+    mean(charcoal.data).toFixed(1) + ' vs ' + mean(pencil.data).toFixed(1));
+  const ink = outputs.get('ink-drawing');
+  check('ink drawing high contrast bright paper', mean(ink.data) > 130);
+}
+{
+  // new presets are mutually distinct (spot pairs)
+  check('vibrant vs pastel watercolor distinct', meanAbsDiff(outputs.get('vibrant-watercolor'), outputs.get('pastel-watercolor')) > 4);
+  check('cel shading vs clean vector distinct', meanAbsDiff(outputs.get('cel-shading'), outputs.get('clean-vector-illustration')) > 2);
+  check('dream art vs soft fantasy distinct', meanAbsDiff(outputs.get('dream-art'), outputs.get('soft-fantasy')) > 2);
+  check('duotone-art differs from navy duotone', meanAbsDiff(outputs.get('duotone-art'), outputs.get('duotone')) > 6);
+}
+
+/* ---- render worker ---- */
+{
+  const wctx = { console, Math, JSON, Float32Array, Uint8ClampedArray, Uint8Array };
+  wctx.window = wctx; wctx.globalThis = wctx;
+  vm.createContext(wctx);
+  ['js/presets.js', 'js/engine.js', 'js/worker.js'].forEach(f => {
+    vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), wctx, { filename: f });
+  });
+  let reply = null;
+  wctx.postMessage = m => { reply = m; };
+  // worker.js assigned globalThis.onmessage at load — but our postMessage stub was
+  // installed after load; handle() reads globalThis.postMessage at call time, so fine.
+  wctx.onmessage({ data: {
+    token: 7, data: new Uint8ClampedArray(src.data), width: src.width, height: src.height,
+    strength: 100, manual: wctx.PhotoEngine.defaultParams(),
+    preset: wctx.PhotoPresets.get('oil-painting'), fxOverrides: {}, smoothKey: 'test'
+  }});
+  check('worker replies with token', !!reply && reply.token === 7);
+  check('worker result dims', !!reply && reply.width === src.width && reply.height === src.height);
+  check('worker result is transformed', !!reply && meanAbsDiff(src, { data: new Uint8ClampedArray(reply.data) }) > 1.5);
+}
+
+/* ---- service worker static audit ---- */
+{
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  check('sw cache version v2', /prism-v2/.test(sw));
+  check('sw precaches app shell', ['./', './index.html', './css/styles.css', './js/engine.js', './js/presets.js', './js/worker.js', './manifest.webmanifest'].every(a => sw.includes("'" + a + "'")));
+  check('sw handles SKIP_WAITING', sw.includes('SKIP_WAITING'));
+  const installBlock = sw.split('message')[0];
+  check('sw does not auto-skip waiting on install (session-safe)', !/install[\s\S]*skipWaiting\(\)/.test(installBlock.split("addEventListener('install'")[1] || ''));
+  check('sw never proxies cross-origin', sw.includes('url.origin !== self.location.origin'));
+}
 
 // large-ish image smoke (performance sanity, 800x533 like the sample)
 {

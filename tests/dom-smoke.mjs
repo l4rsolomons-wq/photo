@@ -235,6 +235,80 @@ await sleep(900);
 check('export modal closed after export', document.getElementById('exportModal').hidden);
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
+// --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
+check('mobile nav built (7 buttons)', document.querySelectorAll('.mnav-btn').length === 7, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
+check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
+check('offline-ready chip exists', !!document.getElementById('offlineReady'));
+check('update banner exists & hidden', !!document.getElementById('updateBanner') && document.getElementById('updateBanner').hidden);
+try {
+  Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+  window.dispatchEvent(new window.Event('offline'));
+  await sleep(150);
+  check('offline event flips indicator', document.getElementById('netStatusText').textContent.includes('Offline'), document.getElementById('netStatusText').textContent);
+  Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+  window.dispatchEvent(new window.Event('online'));
+  await sleep(150);
+  check('online event restores indicator', document.getElementById('netStatusText').textContent.includes('Online'));
+} catch (e) { check('offline event flips indicator (definable navigator)', false, String(e)); }
+
+// mobile nav switches panels and marks itself active
+const mnavAdj = document.querySelector('.mnav-btn[data-panel="adjustments"]');
+mnavAdj.click();
+await sleep(250);
+check('mobile nav activates adjustments panel', document.getElementById('panel-adjustments').classList.contains('active'));
+check('mobile nav button marked active', mnavAdj.classList.contains('active'));
+// collapsible adjustment group
+const ghead = document.querySelector('#adjustGroups .adj-group-head');
+const gbody = document.querySelector('#adjustGroups .adj-group-body');
+check('adjustment group collapsible structure', !!ghead && !!gbody);
+if (ghead && gbody) {
+  ghead.click();
+  await sleep(150);
+  check('group collapses on tap', gbody.classList.contains('collapsed'));
+  ghead.click();
+  await sleep(150);
+  check('group expands on second tap', !gbody.classList.contains('collapsed'));
+}
+// fullscreen preview toggle
+document.getElementById('btnFullscreen').click();
+await sleep(300);
+check('fullscreen preview class applied', document.body.classList.contains('fs-preview'));
+check('exit-fullscreen button shown', !document.getElementById('btnExitFs').hidden);
+document.getElementById('btnExitFs').click();
+await sleep(200);
+check('fullscreen exited', !document.body.classList.contains('fs-preview'));
+
+// --- v1.1: new preset categories ---
+const wcChip = [...document.querySelectorAll('.cat-chip')].find(c => c.dataset.cat === 'watercolor');
+check('watercolor category chip exists', !!wcChip);
+if (wcChip) {
+  wcChip.click();
+  await sleep(300);
+  const wcCards = document.querySelectorAll('.preset-card');
+  check('watercolor grid shows 10 presets', wcCards.length === 10, 'n=' + wcCards.length);
+  const cwCard = document.querySelector('.preset-card[data-preset-id="classic-watercolor"]');
+  check('classic watercolor card exists', !!cwCard);
+  if (cwCard) {
+    cwCard.click();
+    await sleep(700);
+    check('classic watercolor applies', document.getElementById('inspPresetName').textContent === 'Classic Watercolor', document.getElementById('inspPresetName').textContent);
+  }
+  const artChip = [...document.querySelectorAll('.cat-chip')].find(c => c.dataset.cat === 'artistic');
+  artChip && artChip.click();
+  await sleep(300);
+  check('artistic grid shows 15 presets', document.querySelectorAll('.preset-card').length === 15, 'n=' + document.querySelectorAll('.preset-card').length);
+  const popCard = document.querySelector('.preset-card[data-preset-id="pop-art"]');
+  if (popCard) {
+    popCard.click();
+    await sleep(800);
+    check('pop art applies', document.getElementById('inspPresetName').textContent === 'Pop Art', document.getElementById('inspPresetName').textContent);
+  }
+  // back to All for later checks
+  [...document.querySelectorAll('.cat-chip')].find(c => c.dataset.cat === 'all').click();
+  await sleep(200);
+}
+
 // --- help modal ---
 document.getElementById('btnHelp').click();
 await sleep(200);

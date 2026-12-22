@@ -1,6 +1,9 @@
 /* Prism service worker — offline app shell (cache-first for same-origin assets).
-   No photo data is ever cached or sent anywhere; only the editor's own files. */
-var CACHE = 'prism-v1';
+   No photo data is ever cached or sent anywhere; only the editor's own files.
+   Updates are session-safe: a new worker WAITS until the page/user asks it to
+   activate (SKIP_WAITING message), so an in-progress editing session is never
+   interrupted by an automatic reload. */
+var CACHE = 'prism-v2';
 var ASSETS = [
   './',
   './index.html',
@@ -9,6 +12,7 @@ var ASSETS = [
   './js/engine.js',
   './js/sample.js',
   './js/app.js',
+  './js/worker.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -19,8 +23,17 @@ self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
       return cache.addAll(ASSETS);
-    }).then(function () { return self.skipWaiting(); })
+    }).then(function () {
+      /* Intentionally no skipWaiting(): the new version waits until the user
+         chooses to reload, preserving the current editing session. */
+    })
   );
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', function (event) {
@@ -40,18 +53,22 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return; // never proxy anything external
 
   if (req.mode === 'navigate') {
+    // Network-first for fresh HTML when online; cached shell when offline,
+    // so the app reopens and refreshes fully offline after caching.
     event.respondWith(
       fetch(req).then(function (res) {
         var copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put('./index.html', copy); });
         return res;
       }).catch(function () {
-        return caches.match('./index.html');
+        return caches.match('./index.html', { ignoreSearch: true });
       })
     );
     return;
   }
 
+  // Cache-first for static assets (CSS/JS/icons/manifest/preset definitions):
+  // after the first load these never touch the network again.
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (cached) {
       if (cached) return cached;
