@@ -10,6 +10,17 @@
   var E = window.PhotoEngine;
   var PP = window.PhotoPresets;
   var PREVIEW_MAX = 1600;
+  // Adaptive preview resolution: phones render at a smaller working size so
+  // sliders stay fluid; export always renders at full resolution.
+  function previewMax() {
+    try {
+      var small = window.matchMedia('(max-width: 760px)').matches;
+      var coarse = window.matchMedia('(pointer: coarse)').matches;
+      if (small || (coarse && window.innerWidth < 1024)) return 1100;
+      if (navigator.deviceMemory && navigator.deviceMemory <= 4) return 1280;
+    } catch (e) { /* older engines: fall through */ }
+    return PREVIEW_MAX;
+  }
   var LS_KEY = 'prism.customPresets.v1';
   var PARAM_LABEL = {};
   E.PARAM_DEFS.forEach(function (d) { PARAM_LABEL[d[0]] = d[1]; });
@@ -253,15 +264,124 @@
       renderNow();
     });
   }
+  /* off-thread rendering for heavy effects (progressive enhancement) */
+  var renderWorker = null, workerDisabled = false, workerBusy = false;
+  var workerToken = 0, workerPending = null, workerPendingGeo = null;
+  function getRenderWorker() {
+    if (workerDisabled) return null;
+    if (renderWorker) return renderWorker;
+    if (typeof Worker === 'undefined' || !/^https?:$/.test(location.protocol)) return null;
+    try {
+      renderWorker = new Worker('js/worker.js');
+      renderWorker.onmessage = onWorkerResult;
+      renderWorker.onerror = function () {
+        workerDisabled = true;
+        try { renderWorker.terminate(); } catch (e) {}
+        renderWorker = null;
+        workerBusy = false;
+        $('renderingChip').hidden = true;
+        requestRender();
+      };
+      return renderWorker;
+    } catch (e) {
+      workerDisabled = true;
+      return null;
+    }
+  }
+  function dispatchWorker(req) {
+    workerBusy = true;
+    $('renderingChip').hidden = false;
+    var copy = new Uint8ClampedArray(req.data);
+    try {
+      renderWorker.postMessage({
+        token: req.token, data: copy, width: req.width, height: req.height,
+        strength: state.strength, manual: state.manual,
+        preset: req.preset, fxOverrides: state.fx, smoothKey: req.smoothKey
+      }, [copy.buffer]);
+    } catch (e) {
+      workerBusy = false;
+      workerDisabled = true;
+      $('renderingChip').hidden = true;
+      requestRender();
+    }
+  }
+  function onWorkerResult(e) {
+    var msg = e.data || {};
+    workerBusy = false;
+    if (msg.error || !msg.data) {
+      workerDisabled = true;
+      $('renderingChip').hidden = true;
+      workerPending = null;
+      requestRender();
+      return;
+    }
+    if (workerPending) {
+      var next = workerPending;
+      workerPending = null;
+      dispatchWorker(next);
+      return;
+    }
+    $('renderingChip').hidden = true;
+    if (msg.token !== workerToken || !workerPendingGeo) return;
+    var result = {
+      data: new Uint8ClampedArray(msg.data),
+      width: msg.width, height: msg.height
+    };
+    var geo = workerPendingGeo;
+    workerPendingGeo = null;
+    drawRenderResult(result, geo);
+  }
+
+  function drawRenderResult(result, geo) {
+    // edited canvas
+    if (editCanvas.width !== result.width || editCanvas.height !== result.height) {
+      editCanvas.width = result.width; editCanvas.height = result.height;
+    }
+    editCanvas.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
+    // original (before) canvas — same geometry, no edits
+    if (origCanvas.width !== geo.width || origCanvas.height !== geo.height) {
+      origCanvas.width = geo.width; origCanvas.height = geo.height;
+    }
+    origCanvas.getContext('2d').drawImage(geo, 0, 0);
+    lastRender = { w: result.width, h: result.height };
+    layoutStage();
+    drawHistogram(result);
+    updateStatusUI();
+    if (state.cropMode) positionCropBox();
+  }
+
   function renderNow() {
     if (!state.image) return;
     var info = activeInfo();
     var strength01 = state.strength / 100;
-    var geo = buildGeometryCanvas({ maxDim: PREVIEW_MAX, ignoreCrop: state.cropMode });
+    var geo = buildGeometryCanvas({ maxDim: previewMax(), ignoreCrop: state.cropMode });
     var gctx = geo.getContext('2d');
     var srcData = gctx.getImageData(0, 0, geo.width, geo.height);
 
     var geoSig = JSON.stringify(state.geometry) + (state.cropMode ? '|cropmode' : '');
+    var smoothKey = state.image.id + '|' + geo.width + 'x' + geo.height + '|' + geoSig;
+
+    // Heavy effects go to the worker when available (UI stays responsive);
+    // anything else — and any failure — renders synchronously on the spot.
+    var fxEff = info.engine.fx || {};
+    var heavy = (fxEff.bilateral > 0 || fxEff.halftone > 0) && geo.width * geo.height > 350000;
+    var wkr = heavy ? getRenderWorker() : null;
+    if (wkr) {
+      var token = ++workerToken;
+      var req = {
+        token: token, data: srcData.data, width: geo.width, height: geo.height,
+        preset: info.engine, smoothKey: smoothKey
+      };
+      workerPendingGeo = geo;
+      if (workerBusy) { workerPending = req; return; }
+      dispatchWorker(req);
+      return;
+    }
+    // Synchronous path: invalidate any in-flight worker result / queued request
+    // so a stale off-thread render can never overwrite this fresher frame.
+    workerToken++;
+    workerPending = null;
+
     var fxKey = [
       state.image.id, geo.width, geo.height, info.id,
       state.presetId === 'none' ? '' : (info.engine.fx ? JSON.stringify(info.engine.fx) : ''),
@@ -270,30 +390,13 @@
     if (fxCache.key !== fxKey) {
       fxCache.data = E.stageFx(srcData, info.engine.fx, strength01, state.fx, {
         smoothCache: smoothCache,
-        smoothKey: state.image.id + '|' + geo.width + 'x' + geo.height + '|' + geoSig
+        smoothKey: smoothKey
       });
       fxCache.key = fxKey;
     }
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
     var result = E.stageAdjust(fxCache.data, params);
-
-    // edited canvas
-    if (editCanvas.width !== result.width || editCanvas.height !== result.height) {
-      editCanvas.width = result.width; editCanvas.height = result.height;
-    }
-    editCanvas.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
-
-    // original (before) canvas — same geometry, no edits
-    if (origCanvas.width !== geo.width || origCanvas.height !== geo.height) {
-      origCanvas.width = geo.width; origCanvas.height = geo.height;
-    }
-    origCanvas.getContext('2d').drawImage(geo, 0, 0);
-
-    lastRender = { w: result.width, h: result.height };
-    layoutStage();
-    drawHistogram(result);
-    updateStatusUI();
-    if (state.cropMode) positionCropBox();
+    drawRenderResult(result, geo);
   }
 
   /* ---------------- layout / zoom / compare ---------------- */
@@ -353,6 +456,7 @@
   }
   var splitDragging = false;
   stageEl.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch' && !e.isPrimary) return; // second finger belongs to pinch
     if (state.compareMode !== 'split' || state.cropMode) return;
     if (e.target === $('splitHandle') || e.target.closest('#splitHandle') || e.target === editCanvas || e.target === origCanvas) {
       splitDragging = true;
@@ -367,6 +471,55 @@
     state.splitPos = clamp((e.clientX - rect.left) / rect.width * 100, 2, 98);
     updateCompareUI();
   }
+
+  /* touch: pinch-to-zoom + drag-to-pan when zoomed in, double-tap/click fit↔100% */
+  var stagePointers = new Map();
+  var pinchState = null;
+  function pointerDist() {
+    var pts = Array.from(stagePointers.values());
+    if (pts.length < 2) return 0;
+    var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  editCanvas.addEventListener('pointerdown', function (e) {
+    if (state.cropMode || !state.image) return;
+    stagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (stagePointers.size === 2) {
+      pinchState = { dist: pointerDist(), factor: currentFactor() };
+      splitDragging = false;
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('pointermove', function (e) {
+    if (!stagePointers.has(e.pointerId)) return;
+    var prev = stagePointers.get(e.pointerId);
+    var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    stagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinchState && stagePointers.size >= 2) {
+      var d = pointerDist();
+      if (d > 0 && pinchState.dist > 0) {
+        state.zoomFactor = clamp(pinchState.factor * d / pinchState.dist, 0.1, 14);
+        layoutStage();
+      }
+      return;
+    }
+    // one-finger/mouse pan when zoomed beyond fit (and not split-dragging or in crop)
+    if (stagePointers.size === 1 && !state.cropMode && state.compareMode === 'off' && state.zoomFactor && state.zoomFactor > 1.02) {
+      stageScroll.scrollLeft -= dx;
+      stageScroll.scrollTop -= dy;
+    }
+  });
+  function endStagePointer(e) {
+    stagePointers.delete(e.pointerId);
+    if (stagePointers.size < 2) pinchState = null;
+  }
+  window.addEventListener('pointerup', endStagePointer);
+  window.addEventListener('pointercancel', endStagePointer);
+  editCanvas.addEventListener('dblclick', function () {
+    if (!state.image || document.body.classList.contains('fs-preview')) return;
+    if (state.zoomFactor == null) $('btnZoom100').click();
+    else $('btnZoomFit').click();
+  });
 
   /* zoom controls */
   function currentFactor() { return state.zoomFactor == null ? 1 : state.zoomFactor; }
@@ -435,7 +588,7 @@
     var dot = $('statusDot');
     dot.className = 'status-dot' + (state.image ? (edited ? ' edited' : ' clean') : '');
     $('statusText').textContent = !state.image ? 'No image' : (edited ? 'Modified — original preserved' : 'Original');
-    if (lastRender) $('dimsText').textContent = lastRender.w + ' × ' + lastRender.h + (PREVIEW_MAX && Math.max(lastRender.w, lastRender.h) >= PREVIEW_MAX ? ' preview' : '');
+    if (lastRender) $('dimsText').textContent = lastRender.w + ' × ' + lastRender.h + (Math.max(lastRender.w, lastRender.h) >= previewMax() ? ' preview' : '');
     $('infoWorkDims').textContent = lastRender ? lastRender.w + ' × ' + lastRender.h : '—';
     $('infoEdits').textContent = edited ? 'Applied (undo available)' : 'None';
   }
@@ -546,12 +699,21 @@
     var wrap = $('adjustGroups');
     ['basic', 'detail', 'colour'].forEach(function (g) {
       var gh = document.createElement('h3');
-      gh.className = 'group-title';
-      gh.textContent = GROUP_TITLES[g];
+      gh.className = 'group-title adj-group-head';
+      gh.innerHTML = '<span class="chev">▾</span>' + GROUP_TITLES[g];
+      gh.title = 'Collapse / expand this group';
       wrap.appendChild(gh);
+      var gbody = document.createElement('div');
+      gbody.className = 'adj-group-body';
+      gbody.dataset.group = g;
+      wrap.appendChild(gbody);
+      gh.addEventListener('click', function () {
+        var collapsed = gbody.classList.toggle('collapsed');
+        gh.classList.toggle('collapsed', collapsed);
+      });
       groups[g].forEach(function (d) {
         var key = d[0];
-        wrap.appendChild(makeSliderRow({
+        gbody.appendChild(makeSliderRow({
           label: d[1], min: d[2], max: d[3], def: 0,
           get: function () { return state.manual[key] || 0; },
           set: function (v) { state.manual[key] = v; }
@@ -1370,14 +1532,44 @@
         var done = function (blob, url, ext, mimeNote) {
           hideBusy();
           if (mimeNote) toast(mimeNote);
-          var a = document.createElement('a');
-          a.href = url;
-          a.download = filename + '.' + ext;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          if (url.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-          toast('Exported ' + filename + '.' + ext + (blob ? ' (' + fmtBytes(blob.size) + ')' : ''));
+          var finishDownload = function () {
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename + '.' + ext;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (url.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+            toast('Exported ' + filename + '.' + ext + (blob ? ' (' + fmtBytes(blob.size) + ')' : ''));
+          };
+          // Mobile: prefer the native share sheet (Save Image / Save to Files…)
+          // when the browser supports file sharing; fall back to download.
+          var isTouchSmall = false;
+          try {
+            isTouchSmall = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
+          } catch (e) { isTouchSmall = false; }
+          if (blob && isTouchSmall && navigator.share && navigator.canShare) {
+            var file = null;
+            try { file = new File([blob], filename + '.' + ext, { type: blob.type || format }); } catch (e) { file = null; }
+            var canShareFiles = false;
+            try { canShareFiles = !!(file && navigator.canShare({ files: [file] })); } catch (e) { canShareFiles = false; }
+            if (file && canShareFiles) {
+              navigator.share({ files: [file], title: filename }).then(function () {
+                if (url.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+                toast('Shared ' + filename + '.' + ext + ' — save it to your device from the share sheet.');
+              }).catch(function (err) {
+                // User dismissed the sheet (AbortError) -> trust the choice, don't force a download.
+                if (err && err.name === 'AbortError') {
+                  if (url.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+                  toast('Share cancelled — tap Export again to try the download instead.');
+                } else {
+                  finishDownload();
+                }
+              });
+              return;
+            }
+          }
+          finishDownload();
         };
         if (out.toBlob) {
           out.toBlob(function (blob) {
@@ -1416,6 +1608,7 @@
     document.querySelectorAll('.panel-view').forEach(function (p) {
       p.classList.toggle('active', p.id === 'panel-' + name);
     });
+    syncMobileNav(name);
     if (window.innerWidth <= 900) $('leftPanel').classList.add('open');
   }
   document.querySelectorAll('.rail-btn').forEach(function (b) {
@@ -1424,10 +1617,58 @@
   $('btnPanelToggle').addEventListener('click', function () {
     var left = $('leftPanel');
     var right = $('inspector');
-    if (window.innerWidth <= 900) {
+    if (window.innerWidth <= 760) {
+      var opening = !right.classList.contains('open');
+      right.classList.toggle('open', opening);
+      left.classList.remove('open');
+      syncMobileNav(null);
+    } else if (window.innerWidth <= 900) {
       if (left.classList.contains('open')) { left.classList.remove('open'); right.classList.add('open'); }
       else { left.classList.add('open'); right.classList.remove('open'); }
     }
+  });
+
+  /* mobile bottom navigation */
+  function syncMobileNav(activePanel) {
+    document.querySelectorAll('.mnav-btn[data-panel]').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.panel === activePanel);
+    });
+  }
+  document.querySelectorAll('.mnav-btn[data-panel]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var name = b.dataset.panel;
+      var left = $('leftPanel');
+      var wasOpen = left.classList.contains('open') && document.querySelector('.panel-view.active') &&
+        document.querySelector('.panel-view.active').id === 'panel-' + name;
+      switchPanel(name);
+      $('inspector').classList.remove('open');
+      if (wasOpen) { left.classList.remove('open'); syncMobileNav(null); }
+      else syncMobileNav(name);
+    });
+  });
+  var tuneBtn = $('btnMobileTune');
+  if (tuneBtn) tuneBtn.addEventListener('click', function () {
+    var right = $('inspector');
+    var opening = !right.classList.contains('open');
+    right.classList.toggle('open', opening);
+    $('leftPanel').classList.remove('open');
+    tuneBtn.classList.toggle('active', opening);
+    if (opening) syncMobileNav(null);
+  });
+
+  /* full-screen preview mode */
+  function setFullscreen(v) {
+    document.body.classList.toggle('fs-preview', v);
+    $('btnExitFs').hidden = !v;
+    requestAnimationFrame(function () {
+      layoutStage();
+      if (v) toast('Full-screen preview — double-click photo or ✕ to exit');
+    });
+  }
+  $('btnFullscreen').addEventListener('click', function () { setFullscreen(true); });
+  $('btnExitFs').addEventListener('click', function () { setFullscreen(false); });
+  editCanvas.addEventListener('dblclick', function () {
+    if (document.body.classList.contains('fs-preview')) setFullscreen(false);
   });
   // tapping the workspace on narrow screens closes drawers / toggles inspector
   stageScroll.addEventListener('click', function () {
@@ -1461,7 +1702,10 @@
     if (e.key === 'Escape') {
       if (!$('exportModal').hidden) { $('exportModal').hidden = true; return; }
       if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
+      if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
+      $('leftPanel').classList.remove('open');
+      $('inspector').classList.remove('open');
     }
     if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); $('fileInput').click(); return; }
     if (mod && (e.key === 's' || e.key === 'S')) { e.preventDefault(); openExport(); return; }
@@ -1497,7 +1741,59 @@
   updateUndoBtns();
   generateThumbs(); // previews from the built-in sample, before any photo is loaded
 
+  /* ---------------- network status + offline-ready ---------------- */
+  function updateNetStatus() {
+    var online = navigator.onLine;
+    var dot = $('netDot');
+    var txt = $('netStatusText');
+    if (dot) dot.className = 'net-dot ' + (online ? 'online' : 'offline');
+    if (txt) {
+      txt.textContent = online ? 'Online' : 'Offline — editing works';
+      txt.classList.toggle('offline', !online);
+    }
+  }
+  window.addEventListener('online', function () { updateNetStatus(); toast('Back online'); });
+  window.addEventListener('offline', function () { updateNetStatus(); toast('You are offline — Prism keeps working, everything is local.'); });
+  updateNetStatus();
+
+  function markOfflineReady(how) {
+    var chip = $('offlineReady');
+    if (chip) chip.hidden = false;
+    if (how === 'installed') toast('Prism is offline-ready ✓ — the whole app is cached on this device.');
+  }
+
+  /* ---------------- service worker (safe, session-preserving updates) ---------------- */
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-    navigator.serviceWorker.register('sw.js').catch(function () { /* offline cache is progressive enhancement */ });
+    var userRequestedReload = false;
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      var showUpdateBanner = function (waitingWorker) {
+        if (!waitingWorker) return;
+        $('updateBanner').hidden = false;
+        $('btnUpdateReload').onclick = function () {
+          userRequestedReload = true;
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        };
+        $('btnUpdateLater').onclick = function () {
+          $('updateBanner').hidden = true;
+          toast('Update deferred — it will apply on your next visit. Your edits are untouched.');
+        };
+      };
+      if (reg.waiting) showUpdateBanner(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', function () {
+          if (nw.state === 'installed') {
+            if (navigator.serviceWorker.controller) showUpdateBanner(nw);
+            else markOfflineReady('installed');
+          }
+        });
+      });
+      if (navigator.serviceWorker.controller) markOfflineReady('ready');
+      // Only reload when the user explicitly asked for the update.
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (userRequestedReload) window.location.reload();
+      });
+    }).catch(function () { /* offline cache is progressive enhancement; app still works online */ });
   }
 })();

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#17181c">
-<meta name="description" content="Prism — a fully offline, non-AI photo editor with 77 professional presets. All processing happens locally on your device.">
+<meta name="description" content="Prism — a fully offline, non-AI photo editor with 115 professional presets for desktop and mobile. All processing happens locally on your device.">
 <title>Prism — Offline Photo Editor</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
@@ -110,7 +110,7 @@
       </div>
       <div class="search-box">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="presetSearch" type="search" placeholder="Search 77 presets…" aria-label="Search presets">
+        <input id="presetSearch" type="search" placeholder="Search 115 presets…" aria-label="Search presets">
       </div>
       <div class="cat-chips" id="catChips" role="tablist"></div>
       <p class="panel-hint" id="thumbHint">Previews are rendered locally from your photo (or the sample). Click a preset to apply it instantly.</p>
@@ -212,7 +212,7 @@
             <button id="btnSample2" class="ghost-btn">Try the sample photo</button>
           </div>
           <div class="empty-badges">
-            <span>🔒 100% offline</span><span>🚫 No AI / no ML</span><span>☁️✕ Nothing is uploaded</span><span>🎚️ 77 real presets</span>
+            <span>🔒 100% offline</span><span>🚫 No AI / no ML</span><span>☁️✕ Nothing is uploaded</span><span>🎚️ 115 real presets</span>
           </div>
         </div>
       </div>
@@ -247,6 +247,9 @@
         <button id="btnZoomIn" class="icon-btn" title="Zoom in (+)" aria-label="Zoom in">+</button>
         <button id="btnZoom100" class="zoom-label" title="Actual size (1)">100%</button>
         <span id="zoomPct" class="zoom-pct"></span>
+        <button id="btnFullscreen" class="icon-btn" title="Full-screen preview (double-click photo)" aria-label="Full-screen preview">
+          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
       </div>
       <div class="compare-group" role="group" aria-label="Before and after comparison">
         <span class="bar-label">Compare</span>
@@ -255,6 +258,10 @@
         <button class="seg-btn" data-compare="side">Side by side</button>
       </div>
       <div class="workspace-meta">
+        <span id="netDot" class="net-dot online" title="Network status — editing works fully offline"></span>
+        <span id="netStatusText" class="net-text">Online</span>
+        <span id="offlineReady" class="offline-ready" hidden title="The whole app is cached on this device">Offline ready ✓</span>
+        <span class="meta-sep"></span>
         <span id="statusDot" class="status-dot"></span>
         <span id="statusText">No image</span>
         <span class="meta-sep"></span>
@@ -313,6 +320,46 @@
   </aside>
 </div>
 
+<!-- ============ MOBILE BOTTOM NAVIGATION (shown on small screens) ============ -->
+<nav id="mobileNav" aria-label="Editor panels (mobile)">
+  <button class="mnav-btn active" data-panel="presets" title="Presets">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+    <span>Presets</span>
+  </button>
+  <button class="mnav-btn" data-panel="filters" title="Filters">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7v5l-3 2v-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <span>Filters</span>
+  </button>
+  <button class="mnav-btn" data-panel="adjustments" title="Adjustments">
+    <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="15" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/></svg>
+    <span>Adjust</span>
+  </button>
+  <button class="mnav-btn" data-panel="crop" title="Crop &amp; rotate">
+    <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <span>Crop</span>
+  </button>
+  <button class="mnav-btn" data-panel="effects" title="Effects">
+    <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    <span>Effects</span>
+  </button>
+  <button class="mnav-btn" data-panel="mypresets" title="My presets">
+    <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <span>Mine</span>
+  </button>
+  <button class="mnav-btn" id="btnMobileTune" title="Preset info &amp; quick tune">
+    <svg viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="currentColor"/><circle cx="10" cy="12" r="2.2" fill="currentColor"/><circle cx="18" cy="17" r="2.2" fill="currentColor"/></svg>
+    <span>Tune</span>
+  </button>
+</nav>
+
+<button id="btnExitFs" hidden aria-label="Exit full-screen preview">✕ Exit full screen</button>
+
+<div id="updateBanner" hidden role="alert">
+  <span>↻ A new version of Prism is ready. Your current edits are safe — it will apply next visit, or reload now.</span>
+  <button id="btnUpdateReload" class="cta-btn small">Reload now</button>
+  <button id="btnUpdateLater" class="ghost-btn small">Later</button>
+</div>
+
 <!-- ============ EXPORT MODAL ============ -->
 <div class="modal-backdrop" id="exportModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
@@ -361,7 +408,7 @@
       <h3>Workflow</h3>
       <ol>
         <li>Open or drop in a photograph (JPEG, PNG, WebP, BMP).</li>
-        <li>Click any of the 77 presets — the preview updates instantly and thumbnails are re-rendered from <em>your</em> photo.</li>
+        <li>Click any of the 115 presets — the preview updates instantly and thumbnails are re-rendered from <em>your</em> photo.</li>
         <li>Dial in the strength, then fine-tune with the adjustment, crop and effects panels.</li>
         <li>Export at full resolution. Your original file is never touched unless you name the export the same.</li>
       </ol>
@@ -377,7 +424,7 @@
       <h3>Non-destructive editing</h3>
       <p>Your original pixels stay in memory untouched. Only parameters (preset, strength, sliders, crop) are stored, so you can switch looks endlessly, undo, and export at any resolution. My Presets are saved in this browser’s local storage.</p>
       <h3>Installing offline (PWA)</h3>
-      <p>After the first load, Prism is cached as a progressive web app. Choose “Install” in your browser’s address bar to add it to your desktop or home screen, then edit with no connection at all.</p>
+      <p>After the first load, Prism is cached as a progressive web app. Choose “Install” in your browser’s address bar to add it to your desktop or home screen, then edit with no connection at all — the status dot in the bottom bar shows Online/Offline, and an “Offline ready ✓” chip appears once caching completes. Updates never interrupt a session: a banner lets you reload when you choose. On mobile, panels become a bottom sheet with a swipeable preset strip, pinch zooms the photo, and Export uses the system share sheet when available.</p>
     </div>
     <div class="modal-actions"><button id="btnHelpOk" class="cta-btn">Got it</button></div>
   </div>
