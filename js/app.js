@@ -561,7 +561,7 @@
     var step = Math.max(1, Math.floor(total / 70000));
     var d = result.data;
     for (var i = 0; i < d.length; i += 4 * step) {
-      binsR[d[i]]++; binsG[d[i + 1]]++; binsB[d[i + 2]];
+      binsR[d[i]]++; binsG[d[i + 1]]++; binsB[d[i + 2]]++;
     }
     function plot(bins, stroke, fill) {
       var max = 0, j;
@@ -1385,9 +1385,9 @@
       }
       if (bmp) {
         srcCanvas = canvasFromBitmapSource(bmp, bmp.width, bmp.height);
-        if (bmp.close) bmp.close();
+        if (bmp.close) bmp.close(); // closing zeroes bmp.width/height
         hideBusy();
-        finalizeLoad({ name: file.name, size: file.size, w: bmp.width, h: bmp.height, id: Date.now(), isSample: false });
+        finalizeLoad({ name: file.name, size: file.size, w: srcCanvas.width, h: srcCanvas.height, id: Date.now(), isSample: false });
       } else {
         var url = URL.createObjectURL(file);
         var img = new Image();

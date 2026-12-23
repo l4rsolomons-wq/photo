@@ -331,6 +331,14 @@ check('redo restores pro look', document.getElementById('inspPresetName').textCo
 ALL_CHIP().click();
 await sleep(200);
 
+// --- v1.2: imported photos report their real size (ImageBitmap zeroes on close) ---
+window.createImageBitmap = async () => ({ width: 640, height: 480, close() { this.width = 0; this.height = 0; } });
+const fileInput = document.getElementById('fileInput');
+Object.defineProperty(fileInput, 'files', { value: [new window.File(['x'], 'photo.jpg', { type: 'image/jpeg' })], configurable: true });
+fileInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+await sleep(900);
+check('import reports original size', document.getElementById('infoOrigDims').textContent === '640 × 480', document.getElementById('infoOrigDims').textContent);
+
 // --- help modal ---
 document.getElementById('btnHelp').click();
 await sleep(200);

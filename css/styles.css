@@ -543,3 +543,24 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   .empty-card{padding:26px 18px 22px}
   .empty-card h1{font-size:18px}
 }
+
+/* narrow phones: keep every toolbar button on screen */
+@media (max-width:480px){
+  #toolbar{gap:4px;padding:0 6px}
+  .toolbar-actions{gap:1px}
+  .toolbar-actions .tool-sep{display:none}
+  .toolbar-actions .tool-btn{padding:0 6px}
+}
+@media (max-width:420px){
+  .toolbar-actions .tool-btn.export-btn span{display:none}
+}
+@media (max-width:340px){
+  #toolbar .brand{display:none}
+  .toolbar-actions{width:100%;justify-content:space-between}
+}
+
+/* phones: the closed inspector sheet must not peek over the bottom navigation */
+@media (max-width:760px){
+  #inspector{visibility:hidden;transition:transform .25s ease,visibility .25s}
+  #inspector.open{visibility:visible}
+}
