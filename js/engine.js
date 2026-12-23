@@ -282,7 +282,10 @@
       leakColor: f.leakColor || [255, 170, 90],
       leakPos: f.leakPos || [0.12, 0.08],
       lineSoft: clamp((f.lineSoft || 0) * strength, 0, 1),
-      paperRGB: f.paperRGB || null
+      paperRGB: f.paperRGB || null,
+      // v1.2 Pro Looks (js/looks.js): full recipe, blended by strength
+      look: f.look || null,
+      lookAmt: f.look ? clamp(strength, 0, 1) : 0
     };
     if (f.posterize) {
       fx.posterizeLevels = f.posterize;
@@ -306,6 +309,19 @@
     var fx = resolveFx(presetFx, strength, ov);
     var cur = new Uint8ClampedArray(src.data);
     var i, x, y;
+
+    // 0) Pro Look. The full-strength render does not depend on the slider, so
+    // one result is kept (single slot: bounded memory) for strength drags.
+    if (fx.look && fx.lookAmt > 0.001) {
+      var cache = opts && opts.smoothCache, lookKey = cache && opts.smoothKey
+        ? opts.smoothKey + '|' + JSON.stringify(fx.look) : null;
+      var hit = lookKey && cache.__look && cache.__look.key === lookKey ? cache.__look.data : null;
+      if (!hit) {
+        hit = global.PhotoLooks.apply(cur, w, h, fx.look);
+        if (lookKey) cache.__look = { key: lookKey, data: hit };
+      }
+      blendInto(cur, hit, fx.lookAmt);
+    }
 
     // 1) smoothing (edge-preserving or plain). The bilateral result does not
     // depend on the blend amount, so callers may cache it across strength

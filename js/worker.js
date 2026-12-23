@@ -8,6 +8,7 @@
   if (typeof importScripts === 'function') {
     try {
       importScripts('presets.js');
+      importScripts('looks.js');
       importScripts('engine.js');
     } catch (e) { /* globals may already exist in test harnesses */ }
   }

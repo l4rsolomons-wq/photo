@@ -32,7 +32,8 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
-| **Preset library** | **115 real presets** in 10 categories: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
+| **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
+| **Preset library** | **145 presets** in 15 categories: the 30 Pro Looks above plus the 115 from v1.1, unchanged: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
 | **Mobile & tablet** | Dedicated phone layout: bottom navigation, bottom-sheet panels, horizontally swipeable preset strip, large touch targets and slider thumbs, collapsible adjustment groups, full-screen preview (button or double-click), pinch-to-zoom, drag-to-pan when zoomed, double-tap fit/100%, safe-area insets, no horizontal overflow. Tablets get an adaptive intermediate layout. |
 | **Offline & sharing** | Online/Offline indicator plus an "Offline ready ✓" chip once the service worker has cached the full app shell (HTML/CSS/JS incl. presets & worker, icons, manifest). New versions wait behind a banner — reloading is your choice, your session is never interrupted. On mobile, Export offers the native share sheet (Save to Photos/Files) with automatic download fallback. |
 | **Preset strength** | Every preset blends smoothly from 0% (original) to 100% (full effect). Switch presets freely — editing is non-destructive. |
@@ -58,8 +59,9 @@ also generated from this scene until you load your own image.
 ```
 index.html          App shell (toolbar, rail, panels, workspace, inspector, modals)
 css/styles.css      Dark studio theme, responsive layout, no webfonts (offline-safe)
-js/presets.js       The 115-preset library: name, category, params + fx descriptors
+js/presets.js       The 145-preset library: name, category, params + fx descriptors
 js/worker.js        Off-thread preview renderer for heavy effects (same engine, main-thread fallback)
+js/looks.js         Pro Look renderers (DOM-free, resolution-independent)
 js/engine.js        Classical processing engine (pure, DOM-free, unit-testable)
 js/sample.js        Procedural sample photograph
 js/app.js           Controller: state, history, rendering pipeline, crop, compare,
@@ -80,6 +82,17 @@ memory; only parameters are stored. Rendering is two-stage:
 2. `stageAdjust` — per-pixel adjustments + grain/noise/vignette, then
    unsharp (sharpness/clarity), glow and blur. Cheap enough to run on
    every slider tick.
+
+**Pro Looks.** Each is a single recipe (`fx.look`) rendered by `js/looks.js`
+at the start of `stageFx`, then blended by preset strength, so 0% is exactly the
+original and sliders, filters and crop keep working on top. Radii and texture
+sizes are proportional to the image, which keeps thumbnails, preview and export
+consistent. Painterly looks analyse the image at a fixed working size, so very
+large exports are softer in fine detail than the source. Skin smoothing and
+flares are classical colour and brightness tests, not face or object detection:
+skin-coloured surfaces are softened too, and portrait lighting is placed by
+position in the frame. "CapCut-inspired" refers to the style families only; no
+third-party filters, LUTs or assets are included.
 
 Previews render at ≤1600 px (1100 px on phones, for fluid touch
 sliders); export re-runs both stages at full resolution. Heavy-effect
@@ -109,12 +122,12 @@ exports stay pristine.
 ## Tests
 
 ```bash
-npm test            # 516 engine checks: every one of the 115 presets
+npm test            # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v2 cache,
+                    # worker answers correctly, SW audit (v3 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

@@ -7,6 +7,11 @@
   'use strict';
 
   var CATEGORIES = [
+    { id: 'pro-cinematic', name: 'Pro Cinematic' },
+    { id: 'pro-portrait',  name: 'Pro Portrait' },
+    { id: 'pro-film',      name: 'Pro Film & Vintage' },
+    { id: 'pro-aesthetic', name: 'Pro Aesthetic' },
+    { id: 'pro-artistic',  name: 'Pro Artistic' },
     { id: 'illustration', name: 'Modern Digital Illustration' },
     { id: 'painting',     name: 'Painting Effects' },
     { id: 'cinematic',    name: 'Cinematic' },
@@ -21,6 +26,11 @@
 
   function P(id, name, category, desc, params, fx) {
     return { id: id, name: name, category: category, desc: desc, params: params || {}, fx: fx || {} };
+  }
+
+  /* Pro Look preset: the whole recipe lives in fx.look (see js/looks.js). */
+  function L(id, name, category, desc, look) {
+    return P(id, name, category, desc, {}, { look: look });
   }
 
   var PRESETS = [
@@ -484,7 +494,215 @@
     P('artistic-grain','Artistic Grain','artistic',
       'Film-grain pushed to the max — trade colour for raw texture.',
       { grain: 48, noise: 22, vignette: 22, saturation: -12, fade: 14, contrast: 10 },
-      { posterize: 10, canvas: 0.3, paper: 0.3 })
+      { posterize: 10, canvas: 0.3, paper: 0.3 }),
+
+    /* ---------------- Pro Looks (v1.2), rendered by js/looks.js ---------------- */
+    /* Pro Cinematic */
+    L('pro-neon-nights','Neon Nights','pro-cinematic',
+      'Ink-teal shadows, magenta lights, blooming highlights and anamorphic streaks.', {
+        local: { clarity: 0.35, highlights: 0.08 },
+        grade: { curve: [[0,4],[64,44],[140,136],[215,226],[255,250]],
+          bands: [[120,90,60,0.75,-6],[220,70,-18,1.25,-4],[340,60,-20,1.3,0]],
+          shadows: [-14,6,30], mids: [6,-8,8], highlights: [22,-10,20] },
+        glow: { bloom: 0.6, threshold: 0.66, tint: [1,0.6,1], streak: 0.4, halation: 0.35 },
+        aberration: 0.004, vignette: 0.42, vignetteColor: [6,4,24], grain: { amount: 12 } }),
+    L('pro-blockbuster','Blockbuster Depth','pro-cinematic',
+      'Sculpted local contrast, teal depths and protected warm skin.', {
+        local: { clarity: 0.6, shadows: 0.18, highlights: 0.16 },
+        grade: { curve: [[0,0],[58,38],[128,124],[196,210],[255,252]],
+          bands: [[30,35,-4,1.15,4],[105,75,55,0.6,-10],[215,70,-22,1.2,-12]],
+          shadows: [-22,8,24], highlights: [20,6,-20] },
+        light: { x: 0.55, y: 0.42, radius: 0.55, key: 0.12, fill: 0.22, color: [255,214,170] },
+        vignette: 0.3, grain: { amount: 8 } }),
+    L('pro-anamorphic-dusk','Anamorphic Dusk','pro-cinematic',
+      'Blue-hour grade with long horizontal lens flares and soft corners.', {
+        grade: { curve: [[0,10],[64,50],[150,142],[255,244]], sat: 0.86,
+          bands: [[35,40,0,1.35,2]], shadows: [-10,0,34], mids: [-6,0,10], highlights: [18,4,-8] },
+        softFocus: { x: 0.5, y: 0.5, inner: 0.38, outer: 0.75, radius: 0.008 },
+        glow: { bloom: 0.25, threshold: 0.74, streak: 0.8, streakTint: [0.3,0.6,1] },
+        aberration: 0.006, vignette: 0.34, grain: { amount: 9 } }),
+    L('pro-bleach-bypass','Bleach Bypass','pro-cinematic',
+      'Retained-silver processing: gritty, desaturated, hard-edged contrast.', {
+        local: { clarity: 0.85 },
+        grade: { bypass: 0.75, sat: 0.55, curve: [[0,6],[70,56],[180,192],[255,246]],
+          shadows: [-4,4,10], highlights: [6,4,-6] },
+        vignette: 0.34, grain: { amount: 24, size: 1.3 } }),
+    L('pro-golden-epic','Golden Epic','pro-cinematic',
+      'Low sun key light, drifting amber haze and glowing rims.', {
+        local: { shadows: 0.2, clarity: 0.25 },
+        grade: { curve: [[0,8],[70,60],[150,156],[255,250]],
+          bands: [[100,70,-35,0.8,0],[220,60,-12,0.75,-6]],
+          shadows: [6,-4,6], mids: [16,4,-16], highlights: [14,6,-20] },
+        light: { x: 0.72, y: 0.3, radius: 0.5, key: 0.42, fill: 0.2, color: [255,184,92] },
+        haze: { color: [255,190,122], amount: 0.34, y: 0.55 },
+        glow: { bloom: 0.55, threshold: 0.66, tint: [1,0.82,0.55] },
+        vignette: 0.28, grain: { amount: 7 } }),
+    L('pro-emerald-thriller','Emerald Thriller','pro-cinematic',
+      'Cold green cast, sinking blacks and a tight pool of light.', {
+        local: { clarity: 0.45 },
+        grade: { sat: 0.72, curve: [[0,0],[72,46],[150,138],[255,238]],
+          bands: [[0,35,0,1.3,0],[220,70,-40,0.8,-8]],
+          shadows: [-12,14,6], mids: [-10,9,-6], highlights: [-2,10,-16] },
+        light: { x: 0.5, y: 0.45, radius: 0.42, key: 0.08, fill: 0.48 },
+        glow: { halation: 0.25, bloom: 0.2 }, grain: { amount: 16 } }),
+
+    /* Pro Portrait */
+    L('pro-silk-skin','Silk Skin','pro-portrait',
+      'Texture-preserving skin smoothing with a clean, luminous finish.', {
+        skin: { smooth: 0.9, even: 0.14, lift: 0.3 },
+        local: { shadows: 0.16, clarity: 0.12 },
+        grade: { curve: [[0,6],[64,68],[160,174],[255,252]], bands: [[25,35,0,0.96,5]] },
+        glow: { orton: 0.22, bloom: 0.18, threshold: 0.75 } }),
+    L('pro-golden-rim','Golden Rim Light','pro-portrait',
+      'Warm side light, smoothed skin and a glowing edge against deeper shade.', {
+        skin: { smooth: 0.65, even: 0.12, lift: 0.12 },
+        grade: { curve: [[0,4],[64,54],[150,156],[255,250]], shadows: [-6,0,14], mids: [10,2,-10], highlights: [16,6,-18] },
+        light: { x: 0.9, y: 0.25, radius: 0.55, key: 0.5, fill: 0.3, color: [255,176,84] },
+        glow: { bloom: 0.5, threshold: 0.6, tint: [1,0.75,0.45], halation: 0.2 },
+        vignette: 0.24 }),
+    L('pro-studio-softbox','Studio Softbox','pro-portrait',
+      'Broad frontal key with lifted shadows, crisp detail and falloff.', {
+        skin: { smooth: 0.7, even: 0.08, lift: 0.38 },
+        local: { shadows: 0.3, highlights: 0.12, clarity: 0.3 },
+        grade: { curve: [[0,0],[60,58],[180,192],[255,253]], sat: 1.04 },
+        light: { x: 0.46, y: 0.36, radius: 0.46, key: 0.24, fill: 0.34, color: [255,250,244] },
+        softFocus: { x: 0.5, y: 0.42, inner: 0.34, outer: 0.72, radius: 0.012 } }),
+    L('pro-peach-cream','Peach Cream','pro-portrait',
+      'Airy peach pastels, creamy blacks and dewy, even skin.', {
+        skin: { smooth: 0.8, even: 0.22, lift: 0.3 },
+        grade: { curve: [[0,34],[64,86],[160,188],[255,248]], sat: 0.9,
+          bands: [[100,80,-30,0.6,6],[215,70,-20,0.6,12]],
+          shadows: [16,2,8], mids: [10,2,0], highlights: [8,0,-10] },
+        glow: { orton: 0.34, bloom: 0.25, threshold: 0.72, tint: [1,0.86,0.8] },
+        grain: { amount: 6 } }),
+    L('pro-window-light','Moody Window Light','pro-portrait',
+      'Single soft window from the left, falling into rich cool shadow.', {
+        skin: { smooth: 0.5, lift: 0.08 },
+        local: { clarity: 0.28 },
+        grade: { sat: 0.82, curve: [[0,3],[72,52],[160,158],[255,242]], shadows: [-8,2,16], highlights: [10,4,-8] },
+        light: { x: 0.08, y: 0.32, radius: 0.6, key: 0.22, fill: 0.62, color: [255,232,204] },
+        softFocus: { x: 0.46, y: 0.42, inner: 0.3, outer: 0.7, radius: 0.01 },
+        vignette: 0.22, grain: { amount: 9 } }),
+    L('pro-editorial-clean','Editorial Clean','pro-portrait',
+      'Magazine retouch: even tone, muted surroundings, precise contrast.', {
+        skin: { smooth: 0.6, even: 0.18, lift: 0.2 },
+        local: { clarity: 0.5, highlights: 0.15, shadows: 0.12 },
+        grade: { curve: [[0,12],[64,56],[128,132],[192,204],[255,246]],
+          bands: [[105,80,20,0.4,4],[220,80,-10,0.55,0],[330,55,0,0.7,0]],
+          shadows: [-4,2,8], highlights: [3,2,-2] },
+        grain: { amount: 5 } }),
+
+    /* Pro Film & Vintage */
+    L('pro-warm-negative','Warm Negative 400','pro-film',
+      'Colour-negative response: soft shoulder, olive greens, creamy highlights.', {
+        grade: { curve: [[0,18],[64,66],[128,140],[200,212],[255,240]], sat: 0.93,
+          bands: [[110,80,-26,0.72,-4],[210,60,-18,0.85,0],[20,40,4,1.1,2]],
+          shadows: [-4,4,6], mids: [8,2,-8], highlights: [12,6,-14] },
+        glow: { halation: 0.45, bloom: 0.15 }, grain: { amount: 20, size: 1.2, color: 0.55 } }),
+    L('pro-tungsten-800','Tungsten Halation 800','pro-film',
+      'Tungsten cine stock with red-orange halos around every light.', {
+        grade: { curve: [[0,12],[64,54],[150,150],[255,244]],
+          bands: [[30,40,0,1.15,0]], shadows: [-10,6,24], mids: [-8,0,10], highlights: [6,2,-4] },
+        glow: { halation: 1.1, bloom: 0.2, threshold: 0.74, tint: [1,0.8,0.7] },
+        grain: { amount: 28, size: 1.35, color: 0.7 }, vignette: 0.2 }),
+    L('pro-slide-chrome','Slide Chrome','pro-film',
+      'Reversal-film punch: dense colour, deep blues and hard blacks.', {
+        local: { clarity: 0.25 },
+        grade: { curve: [[0,0],[54,34],[128,130],[200,218],[255,255]], sat: 1.06,
+          bands: [[0,40,-4,1.18,-5],[215,70,6,1.3,-14],[115,70,8,1.05,-8]],
+          shadows: [2,-4,6], highlights: [4,2,-6] },
+        vignette: 0.26, grain: { amount: 9 } }),
+    L('pro-instant-frame','Instant Frame','pro-film',
+      'Milky instant-print chemistry inside a cream border.', {
+        grade: { curve: [[0,40],[64,82],[140,156],[255,236]], sat: 0.82,
+          rgb: [null, null, [[0,14],[128,122],[255,226]]],
+          shadows: [-10,8,14], highlights: [12,8,-10] },
+        softFocus: { x: 0.5, y: 0.5, inner: 0.22, outer: 0.7, radius: 0.007 },
+        leaks: [[1.0, 0.1, 0.5, 255, 160, 90, 0.4]],
+        vignette: 0.3, vignetteColor: [52,30,18], grain: { amount: 14, size: 1.4 }, frame: true }),
+    L('pro-pushed-mono','Pushed Mono 1600','pro-film',
+      'Push-processed black and white: red-filter skies and chunky silver.', {
+        local: { clarity: 0.55, shadows: 0.1 },
+        grade: { mix: [0.55,0.38,0.07], curve: [[0,0],[56,28],[128,132],[190,214],[255,250]] },
+        glow: { bloom: 0.2, threshold: 0.75 },
+        vignette: 0.36, grain: { amount: 46, size: 1.7 } }),
+    L('pro-expired-stock','Expired Stock','pro-film',
+      'Out-of-date film with colour drift, light leaks, dust and scratches.', {
+        grade: { sat: 0.72, rgb: [[[0,28],[128,142],[255,246]], [[0,10],[128,128],[255,232]], [[0,44],[128,116],[255,200]]],
+          shadows: [8,-8,12], highlights: [6,8,-6] },
+        leaks: [[-0.02, 0.45, 0.42, 255, 92, 30, 0.9], [0.82, -0.05, 0.36, 255, 190, 80, 0.55]],
+        vignette: 0.34, vignetteColor: [40,18,10], grain: { amount: 26, size: 1.5, color: 0.8 }, dust: 1 }),
+
+    /* Pro Aesthetic */
+    L('pro-dreamcore-bloom','Dreamcore Bloom','pro-aesthetic',
+      'Lavender haze, radiant highlights and a soft-focus halo.', {
+        grade: { curve: [[0,26],[64,74],[160,172],[255,244]], sat: 0.95,
+          bands: [[110,90,60,0.7,6]], shadows: [8,-4,30], mids: [8,-4,12], highlights: [8,-2,6] },
+        softFocus: { x: 0.5, y: 0.45, inner: 0.3, outer: 0.75, radius: 0.01 },
+        glow: { orton: 0.38, bloom: 0.45, threshold: 0.66, tint: [1,0.8,1] },
+        aberration: 0.007, leaks: [[0.1, 0.05, 0.5, 190, 150, 255, 0.4]], grain: { amount: 8 } }),
+    L('pro-tokyo-pastel','Tokyo Pastel','pro-aesthetic',
+      'Bright mint-and-sakura palette with open shadows.', {
+        local: { shadows: 0.45, highlights: 0.12 },
+        grade: { curve: [[0,26],[64,96],[150,188],[255,252]], sat: 0.9,
+          bands: [[110,85,45,0.7,14],[215,70,-28,0.9,16],[10,45,-18,0.95,8]],
+          shadows: [-12,10,16], highlights: [8,-4,6] },
+        glow: { bloom: 0.3, threshold: 0.7, tint: [1,0.9,0.96] } }),
+    L('pro-moody-forest','Moody Forest','pro-aesthetic',
+      'Selective grade: greens sink to deep pine while warm tones smoulder.', {
+        local: { clarity: 0.35 },
+        grade: { curve: [[0,10],[64,40],[150,134],[255,236]],
+          bands: [[105,80,40,0.55,-26],[60,35,-18,0.8,-10],[20,40,0,1.25,4],[215,70,-25,0.6,-14]],
+          shadows: [-8,4,8], highlights: [14,6,-10] },
+        haze: { color: [126,150,140], amount: 0.28, y: 0.52 },
+        vignette: 0.38, grain: { amount: 10 } }),
+    L('pro-cream-latte','Cream Latte','pro-aesthetic',
+      'Coffee-and-cream monotones that keep only the warm colours.', {
+        grade: { curve: [[0,32],[64,76],[140,158],[255,244]],
+          bands: [[110,90,-60,0.2,4],[220,90,0,0.15,0],[300,60,30,0.4,0],[30,40,0,0.95,0]],
+          sat: 0.85, shadows: [14,4,-6], mids: [16,6,-12], highlights: [8,4,-12] },
+        glow: { orton: 0.18 }, surface: { paper: 0.35 }, grain: { amount: 9 } }),
+    L('pro-y2k-flash','Y2K Flash','pro-aesthetic',
+      'Compact-camera direct flash: hot centre, dark surround, cool cast.', {
+        local: { clarity: 0.3 },
+        grade: { curve: [[0,0],[64,50],[140,160],[220,238],[255,255]], sat: 1.12, shadows: [-4,0,18], highlights: [-6,2,8] },
+        light: { x: 0.5, y: 0.52, radius: 0.36, key: 0.3, fill: 0.5 },
+        glow: { bloom: 0.45, threshold: 0.72, halation: 0.3 },
+        aberration: 0.009, grain: { amount: 15, color: 1.0 } }),
+    L('pro-miniature-glow','Miniature Glow','pro-aesthetic',
+      'Tilt-shift focus band with candy colour and a sunny bloom.', {
+        local: { clarity: 0.45 },
+        grade: { curve: [[0,6],[64,62],[180,196],[255,252]], sat: 1.28, highlights: [8,4,-6] },
+        softFocus: { shape: 'band', x: 0.5, y: 0.55, inner: 0.17, outer: 0.46, radius: 0.012 },
+        glow: { bloom: 0.25, threshold: 0.72 } }),
+
+    /* Pro Artistic */
+    L('pro-impasto-oil','Impasto Oil','pro-artistic',
+      'Paint patches with directional bristle ridges lit from the side.', {
+        paint: { type: 'oil', radius: 0.007, relief: 1.1 },
+        grade: { curve: [[0,4],[64,56],[180,196],[255,252]], sat: 1.18 },
+        surface: { canvas: 0.55 } }),
+    L('pro-impressionist-strokes','Impressionist Strokes','pro-artistic',
+      'Thousands of individual brush strokes that follow the contours.', {
+        paint: { type: 'strokes', saturation: 1.25 },
+        surface: { canvas: 0.3 } }),
+    L('pro-wet-watercolour','Wet-on-Wet Watercolour','pro-artistic',
+      'Bleeding washes, pooled pigment, granulation and bare paper edges.', {
+        paint: { type: 'wash', saturation: 1.35 },
+        surface: { paper: 0.7 } }),
+    L('pro-sumi-ink','Sumi Ink Wash','pro-artistic',
+      'Brushed black ink on rice paper with vermilion accents.', {
+        paint: { type: 'wash', ink: true, paperRGB: [240,233,216] },
+        surface: { paper: 0.8 } }),
+    L('pro-gouache-storybook','Gouache Storybook','pro-artistic',
+      'Opaque flat paint, tonal steps and fine warm linework.', {
+        paint: { type: 'gouache', saturation: 1.35 },
+        grade: { curve: [[0,16],[128,136],[255,248]], shadows: [4,-2,16], highlights: [8,4,-10] },
+        surface: { paper: 0.55 } }),
+    L('pro-chalk-pastel','Chalk Pastel Night','pro-artistic',
+      'Dry pastel strokes catching the tooth of dark toned paper.', {
+        paint: { type: 'strokes', chalk: true, ground: [30,30,42], saturation: 1.3 },
+        surface: { paper: 0.5 } })
   ];
 
   var NONE_PRESET = P('none', 'Original', 'all',

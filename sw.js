@@ -3,12 +3,13 @@
    Updates are session-safe: a new worker WAITS until the page/user asks it to
    activate (SKIP_WAITING message), so an in-progress editing session is never
    interrupted by an automatic reload. */
-var CACHE = 'prism-v2';
+var CACHE = 'prism-v3';
 var ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/presets.js',
+  './js/looks.js',
   './js/engine.js',
   './js/sample.js',
   './js/app.js',
@@ -22,7 +23,10 @@ var ASSETS = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(ASSETS);
+      // bypass the HTTP cache so an upgrade never precaches stale v1.1 files
+      return cache.addAll(ASSETS.map(function (url) {
+        return new Request(url, { cache: 'reload' });
+      }));
     }).then(function () {
       /* Intentionally no skipWaiting(): the new version waits until the user
          chooses to reload, preserving the current editing session. */

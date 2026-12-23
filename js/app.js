@@ -364,7 +364,7 @@
     // Heavy effects go to the worker when available (UI stays responsive);
     // anything else — and any failure — renders synchronously on the spot.
     var fxEff = info.engine.fx || {};
-    var heavy = (fxEff.bilateral > 0 || fxEff.halftone > 0) && geo.width * geo.height > 350000;
+    var heavy = (fxEff.look || ((fxEff.bilateral > 0 || fxEff.halftone > 0) && geo.width * geo.height > 350000));
     var wkr = heavy ? getRenderWorker() : null;
     if (wkr) {
       var token = ++workerToken;
@@ -610,6 +610,14 @@
       if (prm[k]) chips.push('<span class="p-chip">' + (PARAM_LABEL[k] || k) + ' <b>' + (prm[k] > 0 ? '+' : '') + prm[k] + '</b></span>');
     });
     var fx = info.engine.fx || {};
+    if (fx.look) {
+      var LOOK_LABEL = { skin: 'Skin smoothing', paint: 'Painterly render', local: 'Local lighting', grade: 'Selective colour',
+        light: 'Key light', haze: 'Atmosphere', softFocus: 'Soft focus', glow: 'Bloom', aberration: 'Lens fringe',
+        leaks: 'Light leaks', surface: 'Surface texture', grain: 'Film grain', dust: 'Dust & scratches', frame: 'Film frame' };
+      Object.keys(LOOK_LABEL).forEach(function (k) {
+        if (fx.look[k]) chips.push('<span class="p-chip">' + LOOK_LABEL[k] + '</span>');
+      });
+    }
     if (fx.posterize) chips.push('<span class="p-chip">Posterize <b>' + fx.posterize + '</b></span>');
     if (fx.bilateral) chips.push('<span class="p-chip">Bilateral smoothing <b>' + Math.round(fx.bilateral * 100) + '%</b></span>');
     if (fx.edge) chips.push('<span class="p-chip">Edge lines <b>' + Math.round(fx.edge * 100) + '%</b></span>');

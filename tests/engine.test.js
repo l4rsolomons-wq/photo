@@ -7,12 +7,12 @@ const vm = require('vm');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const ctx = { console, Math, JSON, Float32Array, Uint8ClampedArray, Uint8Array };
-ctx.window = ctx; ctx.globalThis = ctx;
-vm.createContext(ctx);
-['js/presets.js', 'js/engine.js'].forEach(f => {
-  vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
+// Evaluate the browser scripts in this realm: a vm sandbox slows global lookups
+// (Math, typed arrays) by ~20x, which matters for the Pro Look renderers.
+['js/presets.js', 'js/looks.js', 'js/engine.js'].forEach(f => {
+  vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 });
+const ctx = globalThis;
 const E = ctx.PhotoEngine;
 const PP = ctx.PhotoPresets;
 
@@ -50,8 +50,8 @@ function meanAbsDiff(a, b) {
 function mean(data) { let s = 0, n = 0; for (let i = 0; i < data.length; i += 4) { s += data[i] + data[i + 1] + data[i + 2]; n += 3; } return s / n; }
 
 const src = makeImage(96, 72);
-check('preset count = 115 (77 original + 38 new)', PP.PRESETS.length === 115, 'got ' + PP.PRESETS.length);
-check('categories = 10', PP.CATEGORIES.length === 10, PP.CATEGORIES.map(c => c.id).join(','));
+check('preset count = 145 (115 from v1.1 + 30 Pro Looks)', PP.PRESETS.length === 145, 'got ' + PP.PRESETS.length);
+check('categories = 15', PP.CATEGORIES.length === 15, PP.CATEGORIES.map(c => c.id).join(','));
 ['watercolor', 'artistic', 'painting', 'illustration'].forEach(id => {
   check('category exists: ' + id, PP.CATEGORIES.some(c => c.id === id));
 });
@@ -231,12 +231,102 @@ check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, '
   check('duotone-art differs from navy duotone', meanAbsDiff(outputs.get('duotone-art'), outputs.get('duotone')) > 6);
 }
 
+/* ---- v1.2 Pro Looks ---- */
+{
+  const pro = PP.PRESETS.filter(p => p.category.startsWith('pro-'));
+  ['cinematic', 'portrait', 'film', 'aesthetic', 'artistic'].forEach(c => {
+    check('pro-' + c + ' has 6 looks', pro.filter(p => p.category === 'pro-' + c).length === 6);
+  });
+  check('every pro preset is a look recipe', pro.every(p => p.fx.look && Object.keys(p.params).length === 0));
+  check('pro ids do not shadow v1.1 ids', pro.every(p => p.id.startsWith('pro-')) && PP.PRESETS.slice(0, 115).every(p => !p.id.startsWith('pro-')));
+
+  const photo = makeImage(240, 160);
+  const before = new Uint8ClampedArray(photo.data);
+  const full = new Map();
+  pro.forEach(p => {
+    const a = E.render(photo, p, 100, E.defaultParams(), {});
+    full.set(p.id, a);
+    check('pro deterministic: ' + p.id, meanAbsDiff(a, E.render(photo, p, 100, E.defaultParams(), {})) === 0);
+    check('pro strength 0% = original: ' + p.id, meanAbsDiff(photo, E.render(photo, p, 0, E.defaultParams(), {})) === 0);
+  });
+  check('looks never mutate the source pixels', before.every((v, i) => v === photo.data[i]));
+  let closest = Infinity, pair = '';
+  for (let i = 0; i < pro.length; i++) for (let j = i + 1; j < pro.length; j++) {
+    const d = meanAbsDiff(full.get(pro[i].id), full.get(pro[j].id));
+    if (d < closest) { closest = d; pair = pro[i].id + ' / ' + pro[j].id; }
+  }
+  check('all 30 looks mutually distinct', closest > 3, closest.toFixed(2) + ' ' + pair);
+
+  // strength is a true blend, and the cached full-strength render is reused safely
+  const p = PP.get('pro-neon-nights');
+  const cache = {};
+  const half = E.stageFx(photo, p.fx, 0.5, {}, { smoothCache: cache, smoothKey: 'k' });
+  const cached = E.stageFx(photo, p.fx, 1, {}, { smoothCache: cache, smoothKey: 'k' });
+  check('look cache matches uncached render', meanAbsDiff(cached, E.stageFx(photo, p.fx, 1, {})) === 0);
+  check('50% strength sits midway', Math.abs(meanAbsDiff(photo, half) - meanAbsDiff(photo, cached) / 2) < 0.6);
+  const other = E.stageFx(photo, PP.get('pro-golden-epic').fx, 1, {}, { smoothCache: cache, smoothKey: 'k' });
+  check('look cache keyed by recipe', meanAbsDiff(cached, other) > 3);
+
+  // preview and export must look alike: compare tonal blocks of the same
+  // picture rendered at two sizes (grain and single strokes average out)
+  function blocks(img, n) {
+    const sum = new Float64Array(n * n * 3), count = new Float64Array(n * n);
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+      const k = Math.floor(y * n / img.height) * n + Math.floor(x * n / img.width);
+      for (let c = 0; c < 3; c++) sum[k * 3 + c] += img.data[(y * img.width + x) * 4 + c];
+      count[k]++;
+    }
+    return sum.map((v, i) => v / count[Math.floor(i / 3)]);
+  }
+  // same scene at any size (makeImage above is defined in pixels, not proportions)
+  function scene(w, h) {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, u = x / w, v = y / h;
+      data[i] = 255 * u; data[i + 1] = 255 * v; data[i + 2] = 128 + 100 * Math.sin(u * 9) * Math.cos(v * 6);
+      if ((u - 0.3) ** 2 + (v - 0.4) ** 2 < 0.02) data[i] = data[i + 1] = data[i + 2] = 30;
+      data[i + 3] = 255;
+    }
+    return { data, width: w, height: h };
+  }
+  const preview = scene(900, 600), exported = scene(1800, 1200);
+  pro.forEach(q => {
+    const A = blocks(E.render(preview, q, 100, E.defaultParams(), {}), 48);
+    const B = blocks(E.render(exported, q, 100, E.defaultParams(), {}), 48);
+    const d = A.reduce((t, v, i) => t + Math.abs(v - B[i]), 0) / A.length;
+    check('pro preview matches export: ' + q.id, d < 3, d.toFixed(2));
+  });
+
+  // tiny and extreme-aspect images must not produce holes or crashes
+  [[1, 1], [3, 2], [400, 8], [8, 400]].forEach(([w, h]) => {
+    const tiny = makeImage(Math.max(w, 70), Math.max(h, 60));
+    const img = { data: tiny.data.slice(0, w * h * 4), width: w, height: h };
+    let ok = true;
+    pro.forEach(q => {
+      try {
+        const o = E.render(img, q, 100, E.defaultParams(), {});
+        for (let i = 3; i < o.data.length; i += 4) if (o.data[i] !== 255) ok = false;
+      } catch (e) { ok = false; console.log(q.id, e.message); }
+    });
+    check('pro looks handle ' + w + 'x' + h, ok);
+  });
+
+  // fine ramps stay monotone through the grading curve helper
+  const curve = ctx.PhotoLooks.curveTable([[0, 0], [64, 40], [128, 124], [255, 252]]);
+  let mono = true;
+  for (let v = 1; v < 256; v++) if (curve(v) < curve(v - 1)) mono = false;
+  check('tone curve is monotone', mono);
+  check('skin test: skin tones yes, sky/foliage no',
+    [[224, 172, 140], [141, 85, 60], [255, 205, 180]].every(c => ctx.PhotoLooks.skinLikelihood(...c) > 0.5) &&
+    [[90, 150, 230], [60, 130, 60], [128, 128, 128]].every(c => ctx.PhotoLooks.skinLikelihood(...c) < 0.1));
+}
+
 /* ---- render worker ---- */
 {
   const wctx = { console, Math, JSON, Float32Array, Uint8ClampedArray, Uint8Array };
   wctx.window = wctx; wctx.globalThis = wctx;
   vm.createContext(wctx);
-  ['js/presets.js', 'js/engine.js', 'js/worker.js'].forEach(f => {
+  ['js/presets.js', 'js/looks.js', 'js/engine.js', 'js/worker.js'].forEach(f => {
     vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), wctx, { filename: f });
   });
   let reply = null;
@@ -256,8 +346,8 @@ check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, '
 /* ---- service worker static audit ---- */
 {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  check('sw cache version v2', /prism-v2/.test(sw));
-  check('sw precaches app shell', ['./', './index.html', './css/styles.css', './js/engine.js', './js/presets.js', './js/worker.js', './manifest.webmanifest'].every(a => sw.includes("'" + a + "'")));
+  check('sw cache version v3', /prism-v3/.test(sw));
+  check('sw precaches app shell', ['./', './index.html', './css/styles.css', './js/engine.js', './js/looks.js', './js/presets.js', './js/worker.js', './manifest.webmanifest'].every(a => sw.includes("'" + a + "'")));
   check('sw handles SKIP_WAITING', sw.includes('SKIP_WAITING'));
   const installBlock = sw.split('message')[0];
   check('sw does not auto-skip waiting on install (session-safe)', !/install[\s\S]*skipWaiting\(\)/.test(installBlock.split("addEventListener('install'")[1] || ''));

@@ -309,6 +309,28 @@ if (wcChip) {
   await sleep(200);
 }
 
+// --- v1.2: Pro Look categories, apply, undo/redo ---
+const ALL_CHIP = () => [...document.querySelectorAll('.cat-chip')].find(c => c.dataset.cat === 'all');
+for (const cat of ['pro-cinematic', 'pro-portrait', 'pro-film', 'pro-aesthetic', 'pro-artistic']) {
+  const chip = document.querySelector('.cat-chip[data-cat="' + cat + '"]');
+  chip && chip.click();
+  await sleep(100);
+  check(cat + ' grid shows 6 looks', document.querySelectorAll('.preset-card').length === 6, 'n=' + document.querySelectorAll('.preset-card').length);
+}
+document.querySelector('.cat-chip[data-cat="pro-cinematic"]').click();
+document.querySelector('.preset-card[data-preset-id="pro-neon-nights"]').click();
+await sleep(900);
+check('pro look applies', document.getElementById('inspPresetName').textContent === 'Neon Nights');
+check('pro look lists its effect chips', /Bloom/.test(document.getElementById('inspector').textContent));
+document.getElementById('btnUndo').click();
+await sleep(500);
+check('undo removes pro look', document.getElementById('inspPresetName').textContent !== 'Neon Nights');
+document.getElementById('btnRedo').click();
+await sleep(500);
+check('redo restores pro look', document.getElementById('inspPresetName').textContent === 'Neon Nights');
+ALL_CHIP().click();
+await sleep(200);
+
 // --- help modal ---
 document.getElementById('btnHelp').click();
 await sleep(200);
