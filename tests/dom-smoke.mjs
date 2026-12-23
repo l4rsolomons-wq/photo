@@ -24,6 +24,12 @@ const dom = await JSDOM.fromFile(path.join(ROOT, 'index.html'), {
   pretendToBeVisual: true,
   beforeParse(window) {
     window.Path2D = class Path2D {};   // jsdom has none; stickers use it
+    // jsdom gives file: pages no storage; stand one in, holding a saved look in the pre-1.6 shape
+    const store = new Map([['prism.customPresets.v1', JSON.stringify([{ id: 'old', name: 'Old Look', category: 'portrait',
+      basePresetId: 'none', strength: 100, manual: {}, fxOverrides: {}, createdAt: 1 }])]]);
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+      getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); }
+    } });
     // --- ImageData ---
     window.ImageData = class ImageData {
       constructor(data, w, h) {
@@ -287,6 +293,151 @@ await sleep(400);
     check(flip + ' leaves crop mode and clears the crop readout', had && off() && !cropped());
     $id('btnUndo').click(); await sleep(300); $id('btnUndo').click(); await sleep(300);
   }
+  rail('presets'); await sleep(200);
+}
+
+// --- RGB curves (v1.6) ---
+{
+  const $id = id => document.getElementById(id);
+  const rail = n => document.querySelector('.rail-btn[data-panel="' + n + '"]').click();
+  const click = sel => document.querySelector(sel).click();
+  const graph = $id('curveGraph');
+  // 271px square = the viewBox, so one screen pixel is one level
+  graph.getBoundingClientRect = () => ({ left: 0, top: 0, right: 271, bottom: 271, width: 271, height: 271, x: 0, y: 0 });
+  const gp = (type, x, y, target) => {
+    const ev = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x + 8, clientY: (255 - y) + 8 });
+    (target || graph).dispatchEvent(ev);
+  };
+  const tap = async (x, y) => { gp('pointerdown', x, y); gp('pointerup', x, y, window); await sleep(60); };
+  const dragPt = async (a, b) => { gp('pointerdown', a[0], a[1]); gp('pointermove', b[0], b[1], window); gp('pointerup', b[0], b[1], window); await sleep(250); };
+  const pts = () => [...document.querySelectorAll('#curvePoints circle')].map(c => c.getAttribute('cx') + ',' + (255 - c.getAttribute('cy'))).join(' ');
+  const snap = () => $id('editCanvas')._putImage.data.slice();
+  const differs = (a, b, c) => { for (let i = c || 0; i < a.length; i += c === undefined ? 1 : 4) if (a[i] !== b[i]) return true; return false; };
+  const undo = async () => { $id('btnUndo').click(); await sleep(300); };
+  const redo = async () => { $id('btnRedo').click(); await sleep(300); };
+  const key = (k, extra) => graph.dispatchEvent(new window.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true, cancelable: true }, extra)));
+  const type = (id, v) => { $id(id).value = v; $id(id).dispatchEvent(new window.Event('change', { bubbles: true })); };
+
+  $id('btnReset').click(); await sleep(500);
+  rail('adjustments');
+  check('curves: Sliders is the default view', !$id('adjustTabs').hidden && !$id('adjustGroups').hidden && $id('curvesView').hidden);
+  click('[data-adjust-view="curves"]');
+  check('curves: tab shows the editor', !$id('curvesView').hidden && $id('adjustGroups').hidden && $id('btnResetAdjust').hidden);
+  check('curves: four channels', [...document.querySelectorAll('[data-curve]')].map(b => b.textContent).join() === 'RGB,Red,Green,Blue');
+  check('curves: straight line has two points, nothing to reset', pts() === '0,0 255,255' && $id('btnCurveResetAll').disabled && $id('btnCurveDelete').disabled);
+  const P0 = snap();
+
+  await tap(100, 100);
+  check('curves: tap on the line adds a point', pts() === '0,0 100,100 255,255');
+  check('curves: a point on the diagonal changes no pixels', !differs(P0, snap()));
+  await dragPt([100, 100], [100, 170]);
+  check('curves: drag moves the point', pts() === '0,0 100,170 255,255' && $id('curveIn').value === '100' && $id('curveOut').value === '170');
+  const P1 = snap();
+  check('curves: moving it changes the preview', differs(P0, P1));
+  await undo();
+  check('curves: undo the move', pts() === '0,0 100,100 255,255' && !differs(P0, snap()));
+  await undo();
+  check('curves: undo the add', pts() === '0,0 255,255');
+  await redo(); await redo();
+  check('curves: redo restores points and pixels', pts() === '0,0 100,170 255,255' && !differs(P1, snap()));
+
+  await tap(180, 190); await sleep(400);
+  check('curves: a single tap on a point keeps it', pts() === '0,0 100,170 180,190 255,255', pts());
+  await tap(180, 190); await sleep(400); await tap(180, 190); await sleep(400);
+  check('curves: two slow taps do not remove it', pts() === '0,0 100,170 180,190 255,255', pts());
+  await tap(180, 190); await tap(180, 190);
+  check('curves: double tap removes a point', pts() === '0,0 100,170 255,255', pts());
+  await sleep(400);
+  await tap(100, 170);
+  $id('btnCurveDelete').click(); await sleep(200);
+  check('curves: Delete point button', pts() === '0,0 255,255' && !differs(P0, snap()));
+  await undo();
+  await sleep(400);
+  await tap(100, 170); key('ArrowUp', { shiftKey: true }); key('ArrowRight'); await sleep(200);
+  check('curves: arrow keys nudge', pts() === '0,0 101,180 255,255', pts());
+  key('Delete'); await sleep(200);
+  check('curves: Delete key removes', pts() === '0,0 255,255');
+  await undo(); await sleep(400);
+  await tap(101, 180); type('curveIn', 120); type('curveOut', 60); await sleep(200);
+  check('curves: typed input/output', pts() === '0,0 120,60 255,255', pts());
+  await sleep(400);
+  await tap(0, 0); $id('btnCurveDelete').click(); key('Delete'); await sleep(100);
+  check('curves: end points stay', pts().startsWith('0,0 ') && $id('btnCurveDelete').disabled);
+  $id('btnCurveResetAll').click(); await sleep(250);
+
+  // each channel only touches its own pixels
+  for (const [i, c] of ['r', 'g', 'b'].entries()) {
+    click('[data-curve="' + c + '"]');
+    await dragPt([128, 128], [128, 200]);
+    const now = snap();
+    check('curves: ' + c + ' curve changes only that channel', differs(P0, now, i) && [0, 1, 2].filter(k => k !== i).every(k => !differs(P0, now, k)));
+    $id('btnCurveResetChannel').click(); await sleep(250);
+    check('curves: reset ' + c, pts() === '0,0 255,255' && !differs(P0, snap()));
+  }
+  click('[data-curve="rgb"]'); await dragPt([128, 128], [128, 200]);
+  click('[data-curve="b"]'); await dragPt([128, 128], [128, 60]);
+  click('[data-curve="rgb"]');
+  check('curves: channel curves are kept separately', pts() === '0,0 128,200 255,255' &&
+    document.querySelector('[data-curve="b"]').classList.contains('modified') && !!document.querySelector('#curveOthers .b'));
+  $id('btnCurveResetChannel').click(); await sleep(250);
+  click('[data-curve="b"]');
+  check('curves: reset channel keeps the others', pts() === '0,0 128,60 255,255');
+  await undo();
+  $id('btnCurveResetAll').click(); await sleep(250);
+  check('curves: reset all', !differs(P0, snap()) && ![...document.querySelectorAll('[data-curve]')].some(b => b.classList.contains('modified')));
+  await undo();
+  check('curves: reset all is one undo step', differs(P0, snap()) && !$id('btnCurveResetAll').disabled);
+
+  // cancelled gesture puts the curve back
+  const beforeCancel = snap();
+  click('[data-curve="g"]'); gp('pointerdown', 60, 60); gp('pointermove', 60, 200, window);
+  window.dispatchEvent(new window.Event('pointercancel')); await sleep(300);
+  check('curves: pointercancel restores the curve', pts() === '0,0 255,255' && !differs(beforeCancel, snap()));
+
+  // export runs the same processing as the preview
+  const proto = window.HTMLCanvasElement.prototype, blob = proto.toBlob;
+  let exported = null;
+  proto.toBlob = function (cb, t) { exported = this._putImage && { data: this._putImage.data.slice(), w: this._putImage.width }; blob.call(this, cb, t); };
+  const exportOnce = async () => {
+    exported = null; $id('btnExport').click(); await sleep(200);
+    click('.format-btn[data-format="image/png"]'); $id('btnDoExport').click();
+    await until(() => exported, 8000, 'export'); await sleep(200); $id('btnExportClose').click(); return exported;
+  };
+  const curved = window.PhotoCurves.identity(); curved.rgb = [[0, 0], [128, 200], [255, 255]]; curved.b = [[0, 0], [128, 60], [255, 255]];
+  click('[data-curve="rgb"]'); $id('btnCurveResetAll').click(); await sleep(250);
+  const plain = await exportOnce();
+  await dragPt([128, 128], [128, 200]); click('[data-curve="b"]'); await dragPt([128, 128], [128, 60]);
+  const toned = await exportOnce();
+  const lut = window.PhotoCurves.tables(curved);
+  const matches = (a, b) => a.length === b.length && b.every((v, i) => v === (i % 4 === 3 ? a[i] : lut[i % 4][a[i]]));
+  check('curves: export is the plain export through the curves', matches(plain.data, toned.data));
+  check('curves: preview is the plain preview through the same curves', matches(P0, snap()));
+  proto.toBlob = blob;
+
+  // saved looks
+  $id('customName').value = 'Curve Look'; $id('btnSavePreset').click(); await sleep(400);
+  const stored = () => JSON.parse(window.localStorage.getItem('prism.customPresets.v1'));
+  check('curves: saved with the look', JSON.stringify(stored()[0].curves) === JSON.stringify(curved), JSON.stringify(stored()[0].curves));
+  const saved = snap();
+  const applyLook = async name => { rail('mypresets'); [...document.querySelectorAll('.custom-item')].find(e => e.textContent.includes(name)).querySelector('.ci-apply').click(); await sleep(500); };
+  $id('btnReset').click(); await sleep(500);
+  check('curves: header Reset clears curves', !differs(P0, snap()));
+  await applyLook('Curve Look'); rail('adjustments'); click('[data-curve="rgb"]');
+  check('curves: applying the look restores curves and pixels', pts() === '0,0 128,200 255,255' && !differs(saved, snap()));
+  await undo();
+  check('curves: undo of applying a look', pts() === '0,0 255,255' && !differs(P0, snap()));
+  await redo();
+  // a look from before v1.6 (seeded before start-up) has no curves
+  check('curves: curves are on before applying the old look', pts() === '0,0 128,200 255,255');
+  await applyLook('Old Look'); rail('adjustments');
+  check('curves: a look saved without curves applies with straight curves', pts() === '0,0 255,255' && !document.querySelector('[data-curve="b"]').classList.contains('modified'));
+  for (const n of ['Old Look', 'Curve Look']) {
+    rail('mypresets'); const item = [...document.querySelectorAll('.custom-item')].find(e => e.textContent.includes(n));
+    item.querySelector('.ci-del').click(); await sleep(150);
+  }
+  $id('btnReset').click(); await sleep(400);
+  click('[data-adjust-view="sliders"]');
+  check('curves: back to sliders', !$id('adjustGroups').hidden && $id('curvesView').hidden && !$id('btnResetAdjust').hidden);
   rail('presets'); await sleep(200);
 }
 

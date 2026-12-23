@@ -849,3 +849,37 @@ body.fs-preview #leftPanel,body.fs-preview #inspector,body.fs-preview #mobileNav
   .cs-tabs::-webkit-scrollbar{display:none}
   .cs-tabs .cs-tab{flex:1 0 auto;padding:0 8px}
 }
+
+/* ---------------- RGB curves (v1.6) ---------------- */
+.adjust-tabs,.curve-channels,.curve-resets{display:flex;gap:6px;margin-bottom:8px}
+.adjust-tabs[hidden]{display:none}
+.adjust-tabs .ghost-btn,.curve-channels .ghost-btn,.curve-resets .ghost-btn{flex:1;justify-content:center;min-width:0;padding-left:4px;padding-right:4px}
+.adjust-tabs .ghost-btn.active,.curve-channels .ghost-btn.active{border-color:var(--accent);background:#24314a;color:#bcd6ff}
+.curve-channels .ghost-btn.modified::after{content:'•';margin-left:3px;color:var(--amber)}
+/* square, never taller than a short sheet can show */
+#curveGraph{display:block;width:100%;max-width:max(200px,min(340px,36vh));aspect-ratio:1;margin:0 auto 8px;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;--curve:#e8ecf3}
+#curveGraph[data-channel="r"]{--curve:#ff7a7a}
+#curveGraph[data-channel="g"]{--curve:#51cf8e}
+#curveGraph[data-channel="b"]{--curve:#5b9dff}
+#curveGraph .curve-bg{fill:#141519;stroke:var(--border)}
+#curveGraph .curve-grid{fill:none;stroke:rgba(255,255,255,.09);stroke-width:1}
+#curveGraph .curve-diagonal{fill:none;stroke:rgba(255,255,255,.25);stroke-width:1;stroke-dasharray:4 4}
+#curveLine{fill:none;stroke:var(--curve);stroke-width:2.5}
+#curveGraph .curve-ghost{fill:none;stroke-width:1.5;opacity:.4}
+.curve-ghost.rgb{stroke:#e8ecf3}.curve-ghost.r{stroke:#ff7a7a}.curve-ghost.g{stroke:#51cf8e}.curve-ghost.b{stroke:#5b9dff}
+#curveGraph .curve-point{fill:#17181c;stroke:var(--curve);stroke-width:2.5}
+#curveGraph .curve-point.selected{fill:var(--curve)}
+.curve-values{display:flex;align-items:flex-end;gap:8px;margin-bottom:8px}
+.curve-values label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--text-dim);flex:1;min-width:0}
+.curve-values input{width:100%;min-width:0}
+.curve-values .ghost-btn{flex:none}
+@media (pointer:coarse){
+  .adjust-tabs .ghost-btn,.curve-channels .ghost-btn,.curve-resets .ghost-btn,.curve-values .ghost-btn{min-height:40px}
+  .curve-values input{min-height:40px}
+}
+/* bottom sheet: keep the channel tabs and the whole graph on screen together */
+@media (max-width:1024px) and (max-aspect-ratio:13/10), (max-width:559px){
+  #curveGraph{max-width:max(160px,min(340px,calc(42vh - 110px)));max-width:max(160px,min(340px,calc(42dvh - 110px)))}
+  body.sheet-tall #curveGraph{max-width:min(340px,100%)}
+  .curve-channels{scroll-margin-top:48px}
+}

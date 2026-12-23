@@ -219,7 +219,37 @@
         <h2>Adjustments</h2>
         <button id="btnResetAdjust" class="mini-btn" title="Reset every adjustment slider">Reset all</button>
       </div>
+      <div id="adjustTabs" class="adjust-tabs" role="tablist" aria-label="Adjustment tools" hidden>
+        <button type="button" class="ghost-btn active" role="tab" aria-selected="true" data-adjust-view="sliders">Sliders</button>
+        <button type="button" class="ghost-btn" role="tab" aria-selected="false" data-adjust-view="curves">Curves</button>
+      </div>
       <div id="adjustGroups"></div>
+      <div id="curvesView" hidden>
+        <div class="curve-channels" role="group" aria-label="Curve channel">
+          <button type="button" class="ghost-btn" data-curve="rgb">RGB</button>
+          <button type="button" class="ghost-btn" data-curve="r">Red</button>
+          <button type="button" class="ghost-btn" data-curve="g">Green</button>
+          <button type="button" class="ghost-btn" data-curve="b">Blue</button>
+        </div>
+        <svg id="curveGraph" viewBox="-8 -8 271 271" tabindex="0" role="application" aria-label="Curve editor. Tap to add a point, drag to move it, double tap to remove it. Arrow keys move the selected point.">
+          <rect class="curve-bg" x="0" y="0" width="255" height="255"/>
+          <path class="curve-grid" d="M63.75 0V255M127.5 0V255M191.25 0V255M0 63.75H255M0 127.5H255M0 191.25H255"/>
+          <path class="curve-diagonal" d="M0 255L255 0"/>
+          <g id="curveOthers"></g>
+          <path id="curveLine" d="M0 255L255 0"/>
+          <g id="curvePoints"></g>
+        </svg>
+        <div class="curve-values">
+          <label>Input <input type="number" id="curveIn" min="0" max="255" step="1" inputmode="numeric" data-own-history></label>
+          <label>Output <input type="number" id="curveOut" min="0" max="255" step="1" inputmode="numeric" data-own-history></label>
+          <button type="button" class="ghost-btn danger-hover" id="btnCurveDelete">Delete point</button>
+        </div>
+        <div class="curve-resets">
+          <button type="button" class="ghost-btn" id="btnCurveResetChannel">Reset channel</button>
+          <button type="button" class="ghost-btn danger-hover" id="btnCurveResetAll">Reset all curves</button>
+        </div>
+        <p class="panel-hint">Tap the graph to add a point and drag to shape it. Double tap a point to remove it.</p>
+      </div>
     </section>
 
     <!-- CROP PANEL -->
@@ -789,6 +819,8 @@
 <script src="js/retouch-ui.js"></script>
 <script src="js/creative.js"></script>
 <script src="js/creative-ui.js"></script>
+<script src="js/curves.js"></script>
+<script src="js/curves-ui.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
