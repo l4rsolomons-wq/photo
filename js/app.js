@@ -27,6 +27,7 @@
   }
   var LS_KEY = 'prism.customPresets.v1';
   var C = window.PhotoCurves;
+  var H = window.PhotoHSL;
   var PARAM_LABEL = {};
   E.PARAM_DEFS.forEach(function (d) { PARAM_LABEL[d[0]] = d[1]; });
   var GROUP_TITLES = { basic: 'Basic Adjustments', detail: 'Detail', colour: 'Colour' };
@@ -44,6 +45,7 @@
     geometry: blankGeometry(),
     enhance: En.defaults(),     // photo corrections, applied before the preset
     curves: C.identity(),       // RGB curves, applied after the sliders
+    hsl: H.identity(),          // HSL colour mixer, applied after the curves
     resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
     resample: 'high',          // fast | balanced | high (preference, not history)
     retouch: RT.empty(),
@@ -67,6 +69,7 @@
   var retouchUI = null;       // Retouch panel and overlay (js/retouch-ui.js)
   var creativeUI = null;      // Creative Studio panel and overlay (js/creative-ui.js)
   var curvesUI = null;        // curve editor in the Adjust panel (js/curves-ui.js)
+  var hslUI = null;           // colour mixer in the Adjust panel (js/hsl-ui.js)
   var basePhoto = null;       // finished photo pixels, before frame / text / stickers
   var basePlain = null;       // the same framing without edits (compare "before")
   var placement = null;       // where the photo sits inside the finished picture
@@ -137,6 +140,7 @@
       geometry: clone(state.geometry),
       enhance: clone(state.enhance), resize: clone(state.resize),
       curves: C.copy(state.curves),
+      hsl: H.copy(state.hsl),
       retouch: RT.copy(state.retouch),
       creative: copyCreative(state.creative)
     };
@@ -186,6 +190,7 @@
     state.resize = clone(s.resize);
     if (curvesUI) curvesUI.cancel();
     state.curves = C.copy(s.curves);
+    state.hsl = H.copy(s.hsl);
     state.retouch = RT.copy(s.retouch);
     state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
@@ -261,7 +266,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch) || C.isActive(state.curves)) return true;
+    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -449,6 +454,8 @@
   function transformFor(region, w, h) {
     return RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, state.cropMode, region, w, h);
   }
+  /* "Show before" in the mixer is a view only: never exported */
+  function shownMix() { return hslUI && hslUI.before() ? null : state.hsl; }
   /* the retouching to show: includes a brush stroke still being painted */
   function localEdits() {
     var live = retouchUI && retouchUI.liveStroke();
@@ -466,9 +473,10 @@
   function drawRenderResult(result, frame) {
     var T = transformFor(frame.region, result.width, result.height);
     lastFrame = { T: T, layout: frame.layout, region: frame.region };
-    // curves come after the (possibly cached) render, so dragging a point is cheap
-    var local = RT.applyLocal(C.apply(result, state.curves), localEdits(), T, E, maskCache,
-      { guide: frame.guide, key: globalCache.key + JSON.stringify(state.curves) });
+    // curves and the colour mixer come after the (possibly cached) render, so dragging them is cheap
+    var mix = shownMix();
+    var local = RT.applyLocal(H.apply(C.apply(result, state.curves), mix), localEdits(), T, E, maskCache,
+      { guide: frame.guide, key: globalCache.key + JSON.stringify([state.curves, mix]) });
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -593,6 +601,8 @@
     state.manual = E.defaultParams(); state.fx = blankFx();
     state.geometry = blankGeometry(); state.enhance = En.defaults(); state.resize = null;
     state.curves = C.identity();
+    state.hsl = H.identity();
+    if (hslUI) hslUI.showAfter();
     state.retouch = RT.empty();
     state.creative = { layers: [], collage: collage };
     collageSig = null;
@@ -693,7 +703,7 @@
     var renderKey = [smoothKey, info.id, JSON.stringify(info.engine), state.strength,
       JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
     var local = localEdits();
-    var photoKey = renderKey + JSON.stringify([state.curves, local.layers, local.focus,
+    var photoKey = renderKey + JSON.stringify([state.curves, shownMix(), local.layers, local.focus,
       local.db.map(function (s) { return s.id + ':' + s.pts.length; }),
       [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
       local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
@@ -1094,6 +1104,7 @@
     if (retouchUI) retouchUI.sync();
     if (creativeUI) creativeUI.sync();
     if (curvesUI) curvesUI.sync();
+    if (hslUI) hslUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1248,6 +1259,7 @@
       if (c.enhance) state.enhance = clone(c.enhance);
       // a look saved before v1.6 was made without curves
       state.curves = C.normalize(c.curves);
+      state.hsl = H.normalize(c.hsl);       // likewise before v1.9
       toast('Applied “' + c.name + '”');
     } else {
       state.presetId = id;
@@ -1282,6 +1294,7 @@
     var params = E.buildParams(settings.preset, settings.strength / 100, settings.manual || E.defaultParams(), settings.fxOverrides || blankFx());
     var out = E.stageAdjust(fxRes, params);
     if (settings.curves) out = C.apply(out, C.normalize(settings.curves));
+    if (settings.hsl) out = H.apply(out, H.normalize(settings.hsl));
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
@@ -1303,7 +1316,7 @@
       var c = findCustom(id.slice(7));
       if (!c) return null;
       return {
-        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves,
+        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves, hsl: c.hsl,
         manual: Object.assign(E.defaultParams(), clone(c.manual || {})),
         fxOverrides: Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}))
       };
@@ -1659,6 +1672,7 @@
       fxOverrides: clone(state.fx),
       enhance: clone(state.enhance),
       curves: C.copy(state.curves),
+      hsl: H.copy(state.hsl),
       createdAt: Date.now()
     };
     customs.unshift(entry);
@@ -1684,6 +1698,8 @@
     state.resize = null;
     if (curvesUI) curvesUI.cancel();
     state.curves = C.identity();
+    state.hsl = H.identity();
+    if (hslUI) hslUI.showAfter();
     if (retouchUI) retouchUI.done();
     state.retouch = RT.empty();
     state.creative.layers = [];
@@ -1774,6 +1790,8 @@
     state.resize = null;
     if (curvesUI) curvesUI.cancel();
     state.curves = C.identity();
+    state.hsl = H.identity();
+    if (hslUI) hslUI.showAfter();
     baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
     state.retouch = RT.empty();
     state.creative = emptyCreative();
@@ -2016,7 +2034,7 @@
     content = enhancePixels(content);
     var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx, { large: true });
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
-    var adjusted = C.apply(E.stageAdjust(fxRes, params), state.curves);
+    var adjusted = H.apply(C.apply(E.stageAdjust(fxRes, params), state.curves), state.hsl);
     var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
       { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
     var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E, null, { guide: content.data }), lay, state.resize && state.resize.bg, state.resample);
@@ -2026,6 +2044,7 @@
     leaveCrop();
     if (!state.image) { toast('Open a photo first.'); return; }
     if (retouchUI) retouchUI.showAfter();      // size estimates read the preview
+    if (hslUI) hslUI.showAfter();
     $('exportName').value = exportBaseName() + '-edited';
     $('exportModal').hidden = false;
     updateExportDims(); // after unhiding, so the size estimate runs
@@ -2159,6 +2178,7 @@
     if (name !== 'studio' && creativeUI) creativeUI.setActive(false);
     if (name !== 'crop') leaveCrop();
     if (curvesUI) curvesUI.flush();
+    if (hslUI) hslUI.showAfter();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -2357,7 +2377,16 @@
   /* ---------------- RGB curves ---------------- */
   curvesUI = window.PrismCurvesUI.init({
     state: state, $: $, toast: toast, snapshot: snapshot, commitIfChanged: commitIfChanged,
-    requestRender: requestRender, updateStatus: updateStatusUI
+    requestRender: requestRender, updateStatus: updateStatusUI,
+    viewChanged: function () { if (hslUI) hslUI.showAfter(); }
+  });
+
+  /* ---------------- HSL colour mixer ---------------- */
+  // absent only while an older cached page is still being served
+  if ($('hslView')) hslUI = window.PrismHslUI.init({
+    state: state, $: $, toast: toast, snapshot: snapshot, commitIfChanged: commitIfChanged,
+    requestRender: requestRender, updateStatus: updateStatusUI, syncSliders: syncSliders,
+    makeSliderRow: makeSliderRow
   });
 
   /* ---------------- init ---------------- */

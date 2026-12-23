@@ -222,6 +222,7 @@
       <div id="adjustTabs" class="adjust-tabs" role="tablist" aria-label="Adjustment tools" hidden>
         <button type="button" class="ghost-btn active" role="tab" aria-selected="true" data-adjust-view="sliders">Sliders</button>
         <button type="button" class="ghost-btn" role="tab" aria-selected="false" data-adjust-view="curves">Curves</button>
+        <button type="button" id="tabHsl" class="ghost-btn" role="tab" aria-selected="false" data-adjust-view="hsl" hidden>HSL Mixer</button>
       </div>
       <div id="adjustGroups"></div>
       <div id="curvesView" hidden>
@@ -249,6 +250,17 @@
           <button type="button" class="ghost-btn danger-hover" id="btnCurveResetAll">Reset all curves</button>
         </div>
         <p class="panel-hint">Tap the graph to add a point and drag to shape it. Double tap a point to remove it.</p>
+      </div>
+      <div id="hslView" hidden>
+        <div id="hslChips" class="hsl-chips" role="group" aria-label="Colour range"></div>
+        <h3 class="group-title hsl-title"><span id="hslName">Red</span> range</h3>
+        <div id="hslSliders"></div>
+        <div class="hsl-actions">
+          <button type="button" class="ghost-btn" id="btnHslBefore" aria-pressed="false">Show before</button>
+          <button type="button" class="ghost-btn" id="btnHslResetColour">Reset Red</button>
+          <button type="button" class="ghost-btn danger-hover" id="btnHslResetAll">Reset all HSL</button>
+        </div>
+        <p class="panel-hint">Pick a colour, then change its hue, saturation or luminance. Neighbouring colours blend smoothly. Greys are not affected.</p>
       </div>
     </section>
 
@@ -856,6 +868,8 @@
 <script src="js/creative-ui.js"></script>
 <script src="js/curves.js"></script>
 <script src="js/curves-ui.js"></script>
+<script src="js/hsl.js"></script>
+<script src="js/hsl-ui.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

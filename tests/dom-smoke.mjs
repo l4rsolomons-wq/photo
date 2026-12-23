@@ -1026,6 +1026,112 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   delete overlay.clientWidth; delete overlay.clientHeight;
 }
 
+// --- v1.9 HSL colour mixer ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  $('btnReset').click(); await sleep(600);
+  q('.rail-btn[data-panel="adjustments"]').click(); await sleep(100);
+  const canvas = $('editCanvas');
+  const snap = () => canvas._putImage.data.slice();
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const undo = async () => { $('btnUndo').click(); await sleep(500); };
+  const redo = async () => { $('btnRedo').click(); await sleep(500); };
+  const num = label => $('hslSliders').querySelector('input[aria-label="' + label + ' value"]');
+  const set = async (label, v) => {
+    const n = num(label);
+    n.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+    n.value = v;
+    n.dispatchEvent(new window.Event('input', { bubbles: true }));
+    n.dispatchEvent(new window.Event('change', { bubbles: true })); await sleep(500);
+  };
+  const chip = id => q('[data-hsl="' + id + '"]');
+  const P0 = snap();
+
+  check('hsl: tab offered, view hidden', !$('tabHsl').hidden && $('hslView').hidden);
+  $('tabHsl').click(); await sleep(300);
+  check('hsl: view opens alone', !$('hslView').hidden && $('adjustGroups').hidden && $('curvesView').hidden && $('btnResetAdjust').hidden && $('tabHsl').getAttribute('aria-selected') === 'true');
+  check('hsl: eight colour ranges', [...document.querySelectorAll('[data-hsl]')].map(b => b.textContent).join() === 'Red,Orange,Yellow,Green,Aqua,Blue,Purple,Magenta');
+  check('hsl: hue, saturation and luminance sliders', [...$('hslSliders').querySelectorAll('input[type=range]')].map(i => i.getAttribute('aria-label')).join() === 'Hue,Saturation,Luminance');
+  check('hsl: red selected, nothing to reset', chip('red').getAttribute('aria-pressed') === 'true' && $('hslName').textContent === 'Red' && $('btnHslResetAll').disabled && $('btnHslResetColour').disabled);
+
+  for (const id of ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']) {
+    chip(id).click();
+    const selected = chip(id).getAttribute('aria-pressed') === 'true' && document.querySelectorAll('[data-hsl].active').length === 1;
+    const results = [];
+    for (const [label, v] of [['Hue', 80], ['Saturation', -90], ['Luminance', 70]]) {
+      await set(label, v);
+      const changed = !same(P0, snap()) && num(label).value === String(v) && chip(id).classList.contains('modified');
+      await undo();
+      const back = same(P0, snap()) && num(label).value === '0';
+      await redo();
+      const again = !same(P0, snap()) && num(label).value === String(v);
+      await undo();
+      results.push(changed && back && again);
+    }
+    check('hsl: ' + id + ' hue, saturation, luminance apply, undo and redo', selected && results.every(Boolean), results.join());
+  }
+
+  chip('red').click(); await set('Saturation', -100);
+  chip('blue').click();
+  check('hsl: each range keeps its own values', num('Saturation').value === '0' && chip('red').classList.contains('modified') && !chip('blue').classList.contains('modified'));
+  await set('Hue', 60); await set('Luminance', -40);
+  const P2 = snap();
+  chip('red').click();
+  check('hsl: values come back with the range', num('Saturation').value === '-100');
+  $('hslSliders').querySelector('button[aria-label="Reset Saturation"]').click(); await sleep(500);
+  check('hsl: reset one slider', num('Saturation').value === '0' && !chip('red').classList.contains('modified') && !same(P2, snap()));
+  await undo(); check('hsl: undo slider reset', same(P2, snap()) && num('Saturation').value === '-100');
+  chip('blue').click(); $('btnHslResetColour').click(); await sleep(500);
+  check('hsl: reset one range', num('Hue').value === '0' && num('Luminance').value === '0' && chip('red').classList.contains('modified') && !same(P2, snap()));
+  await undo(); check('hsl: undo range reset', same(P2, snap()) && num('Hue').value === '60');
+  $('btnHslResetAll').click(); await sleep(500);
+  check('hsl: reset all', same(P0, snap()) && !q('[data-hsl].modified') && $('btnHslResetAll').disabled);
+  await undo(); check('hsl: reset all is one undo step', same(P2, snap()));
+
+  $('btnHslBefore').click(); await sleep(500);
+  check('hsl: show before is a view only', same(P0, snap()) && $('btnHslBefore').getAttribute('aria-pressed') === 'true' && num('Hue').value === '60');
+  $('btnHslBefore').click(); await sleep(500);
+  check('hsl: after again', same(P2, snap()));
+  $('btnHslBefore').click(); await sleep(400);
+  q('[data-adjust-view="curves"]').click(); await sleep(500);
+  check('hsl: leaving the view ends before and keeps the mix', same(P2, snap()) && $('hslView').hidden);
+  $('tabHsl').click(); $('btnHslBefore').click(); await sleep(400);
+  q('.rail-btn[data-panel="crop"]').click(); await sleep(500);
+  q('.rail-btn[data-panel="adjustments"]').click(); await sleep(500);
+  check('hsl: leaving the panel ends before', same(P2, snap()));
+
+  // saved looks carry the mix
+  q('.rail-btn[data-panel="mypresets"]').click();
+  $('customName').value = 'Mixer look'; $('btnSavePreset').click(); await sleep(500);
+  const look = () => JSON.parse(window.localStorage.getItem('prism.customPresets.v1') || '[]').find(c => c.name === 'Mixer look');
+  check('hsl: saved look holds the mix', look() && look().hsl.blue.h === 60 && look().hsl.red.s === -100);
+  $('btnReset').click(); await sleep(600);
+  check('hsl: header Reset clears the mix', same(P0, snap()) && $('btnHslResetAll').disabled);
+  [...document.querySelectorAll('.custom-item')].find(e => /Mixer look/.test(e.textContent)).querySelector('.ci-apply').click(); await sleep(600);
+  check('hsl: applying the look restores it', same(P2, snap()) && !$('btnHslResetAll').disabled);
+
+  // export uses the mix, even while "before" is showing
+  q('.rail-btn[data-panel="adjustments"]').click(); $('tabHsl').click(); $('btnHslBefore').click(); await sleep(500);
+  const proto = window.HTMLCanvasElement.prototype, blob = proto.toBlob;
+  let exported = null;
+  $('btnExport').click(); await sleep(900);
+  check('hsl: opening Export ends the before view', same(P2, snap()));
+  q('.format-btn[data-format="image/png"]').click(); await sleep(900);
+  proto.toBlob = function (cb, t) { exported = exported || (this._putImage && { data: this._putImage.data.slice(), w: this._putImage.width }); blob.call(this, cb, t); };
+  $('btnDoExport').click();
+  await until(() => exported, 8000, 'export'); await sleep(300); $('btnExportClose').click();
+  proto.toBlob = blob;
+  check('hsl: export matches the preview', exported.w === canvas.width && same(exported.data, P2));
+
+  // with curves and crop/rotate state in the same history
+  $('btnFlipH').click(); await sleep(700);
+  check('hsl: stays applied after a flip', !$('btnHslResetAll').disabled && look().hsl.blue.h === 60);
+  await undo(); check('hsl: undo flip', same(P2, snap()));
+  $('btnReset').click(); await sleep(600);
+  q('[data-adjust-view="sliders"]').click(); await sleep(200);
+}
+
 // --- v1.5 Creative Studio ---
 {
   const $ = id => document.getElementById(id);
