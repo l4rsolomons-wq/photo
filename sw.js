@@ -3,7 +3,7 @@
    Updates are session-safe: a new worker WAITS until the page/user asks it to
    activate (SKIP_WAITING message), so an in-progress editing session is never
    interrupted by an automatic reload. */
-var CACHE = 'prism-v12';
+var CACHE = 'prism-v13';
 var ASSETS = [
   './',
   './index.html',

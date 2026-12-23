@@ -178,6 +178,12 @@ Open **Retouch** and choose **Dodge** (lighten) or **Burn** (darken), then paint
 - Runs after presets, sliders, curves, selections and gradients, and before focus blur. Preview and export use the same code.
 - Like other retouching, strokes are not saved in *Mine* looks or between sessions.
 
+## Preview and export (v1.9.1)
+
+The preview and the export now run the same number of smoothing passes, so Oil Painting and the other 36 smoothing presets export exactly what you see when the photo fits the preview (longest side up to 1600 px on most desktops, 1280 px on low-memory devices, 1100 px on phones).
+
+For larger photos the preview is a smaller copy. Brush smoothing, outlines and canvas weave work at pixel scale, so they look finer in the full-size export than in the preview.
+
 ## HSL Color Mixer (v1.9)
 
 Open **Adjust**, then the **HSL Mixer** tab. Pick Red, Orange, Yellow, Green, Aqua, Blue, Purple or Magenta, then move **Hue**, **Saturation** or **Luminance**.
@@ -311,13 +317,14 @@ npm test            # also tests/studio.test.js (enhancement and resizing)
                     # and tests/curves.test.js (RGB curves);
                     # and tests/dodgeburn.test.js (Dodge & Burn)
                     # and tests/skin.test.js (Skin Retouching)
-                    # and tests/hsl.test.js (HSL Color Mixer);
+                    # and tests/hsl.test.js (HSL Color Mixer) and tests/consistency.test.js
+                    # (preview and export render alike);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v12 cache,
+                    # worker answers correctly, SW audit (v13 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

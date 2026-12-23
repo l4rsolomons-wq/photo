@@ -132,7 +132,7 @@
 
   /* Edge-preserving bilateral smoothing (range weight approximated with a
      rational falloff — no per-neighbour exp() needed). */
-  function bilateral(src, w, h, iterations, large) {
+  function bilateral(src, w, h, iterations) {
     var radius = 2;
     var sigmaColorSq2 = 2 * 38 * 38;
     var spatial = [];
@@ -145,7 +145,6 @@
     }
     var cur = new Uint8ClampedArray(src);
     var out = new Uint8ClampedArray(src.length);
-    var iters = large ? Math.min(iterations, 1) : iterations;
     // flattened neighbour offsets + spatial weights for a fast interior path
     var offs = [], wts = [];
     var ddx, ddy;
@@ -157,7 +156,7 @@
     }
     var NN = offs.length;
     var it, x, y, k;
-    for (it = 0; it < iters; it++) {
+    for (it = 0; it < iterations; it++) {
       // interior (no bounds checks needed)
       for (y = radius; y < h - radius; y++) {
         var rowBase = y * w * 4;
@@ -327,16 +326,14 @@
     // depend on the blend amount, so callers may cache it across strength
     // slider moves via opts.smoothCache + opts.smoothKey.
     if (fx.bilateral > 0.001) {
-      var large = (opts && opts.large) || (w * h > 2500000);
-      var sm = null;
-      if (opts && opts.smoothCache && opts.smoothKey) {
-        sm = opts.smoothCache[opts.smoothKey] || null;
-        if (!sm) {
-          sm = bilateral(cur, w, h, fx.bilateralIterations, large);
-          opts.smoothCache[opts.smoothKey] = sm;
-        }
-      } else {
-        sm = bilateral(cur, w, h, fx.bilateralIterations, large);
+      // Preview and export must run the same passes, whatever the image size,
+      // and a cached result is only good for the pass count that made it.
+      var sm = null, smKey = opts && opts.smoothCache && opts.smoothKey
+        ? opts.smoothKey + '|passes' + fx.bilateralIterations : null;
+      if (smKey) sm = opts.smoothCache[smKey] || null;
+      if (!sm) {
+        sm = bilateral(cur, w, h, fx.bilateralIterations);
+        if (smKey) opts.smoothCache[smKey] = sm;
       }
       blendInto(cur, sm, fx.bilateral);
     } else if (fx.smooth > 0.001) {
