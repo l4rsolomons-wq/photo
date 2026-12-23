@@ -2032,7 +2032,7 @@
     var content = (size.w === full.width && size.h === full.height && !state.resize)
       ? full : R.resample(full, lay, size.w, size.h, state.resample);
     content = enhancePixels(content);
-    var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx, { large: true });
+    var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx);
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
     var adjusted = H.apply(C.apply(E.stageAdjust(fxRes, params), state.curves), state.hsl);
     var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
