@@ -754,6 +754,7 @@
     document.querySelectorAll('[data-tool]').forEach(function (b) {
       b.addEventListener('click', function () { activate(b.dataset.tool); });
       b.hidden = false;   // dodge and burn start hidden: an older cached script cannot run them
+      b.style.display = '';   // skin is also hidden this way: the v1.7 script clears "hidden" itself
     });
     document.querySelectorAll('[data-paint]').forEach(function (b) {
       b.addEventListener('click', function () { paintMode = b.dataset.paint; syncPanel(); });

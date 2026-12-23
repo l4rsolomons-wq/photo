@@ -19,6 +19,7 @@
   // radii as a share of the photo's long side
   var FINE = 0.0015, MID = 0.006, WIDE = 0.025;
   var SNAP = 128;              // region grid; every reduction factor divides it
+  var PREPARE_WHOLE = 4500000; // pixels
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function smooth(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
@@ -68,14 +69,27 @@
     return k;
   }
   function box(src, dst, w, h, r, across) {
-    var lines = across ? h : w, len = across ? w : h, next = across ? w : 1, step = across ? 1 : w;
-    for (var l = 0; l < lines; l++) {
-      var base = l * next, acc = 0, i;
-      for (i = -r; i <= r; i++) acc += src[base + clamp(i, 0, len - 1) * step];
-      for (i = 0; i < len; i++) {
-        dst[base + i * step] = acc / (2 * r + 1);
-        acc += src[base + Math.min(len - 1, i + r + 1) * step] - src[base + Math.max(0, i - r) * step];
+    var n = 2 * r + 1, x, y, i;
+    if (across) {
+      for (y = 0; y < h; y++) {
+        var base = y * w, acc = 0;
+        for (i = -r; i <= r; i++) acc += src[base + clamp(i, 0, w - 1)];
+        for (x = 0; x < w; x++) {
+          dst[base + x] = acc / n;
+          acc += src[base + (x + r + 1 < w ? x + r + 1 : w - 1)] - src[base + (x > r ? x - r : 0)];
+        }
       }
+      return;
+    }
+    // down the columns a whole row at a time, which is far kinder to the memory cache
+    var sum = new Float64Array(w);
+    for (i = -r; i <= r; i++) {
+      var row = clamp(i, 0, h - 1) * w;
+      for (x = 0; x < w; x++) sum[x] += src[row + x];
+    }
+    for (y = 0; y < h; y++) {
+      var out = y * w, add = (y + r + 1 < h ? y + r + 1 : h - 1) * w, drop = (y > r ? y - r : 0) * w;
+      for (x = 0; x < w; x++) { dst[out + x] = sum[x] / n; sum[x] += src[add + x] - src[drop + x]; }
     }
   }
   function blur3(p, w, h, r) {
@@ -137,50 +151,86 @@
       smooth((cb - 72) / 10) * (1 - smooth((cb - 126) / 10)) * smooth((y - 20) / 25);
   }
 
-  /* For one region: how each pixel would change at full strength (in 1/16
-     levels) and how much of that it may receive (0..255). */
-  function analyse(img, guide, region, long, s) {
-    var W = img.width, d = img.data, gd = guide && guide.length === d.length ? guide : d;
-    var w = region.w, h = region.h, x, y, c;
-    function at(x, y) { return ((y + region.y) * W + x + region.x) * 4; }
-    var fine = Math.max(0.35, long * FINE), mid = Math.max(1.2, long * MID), wide = Math.max(4, long * WIDE);
-    var kf = factor(fine), km = factor(mid), kw = factor(wide);
-    var tone = s.tone / 100, keep = s.preserve / 100;
-    var midCut = Math.min(1, s.blemish / 100 * 0.85 + tone * 0.25);
-    var highCut = s.texture / 100 * (1 - keep) * 0.9;
-    var spikeCut = s.blemish / 100 * (1 - keep * 0.7);
-    var delta = new Int16Array(w * h * 3), allow = new Uint8Array(w * h);
-    for (c = 0; c < 3; c++) {
-      var get = (function (c) { return function (x, y) { return d[at(x, y) + c]; }; })(c);
-      var g1 = blurred(get, w, h, fine, kf), g2 = blurred(get, w, h, mid, km);
-      var base = blurred(get, w, h, mid, kw), even = guided(base, wide / kw, 22 * 22);
-      for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-        var v = d[at(x, y) + c], a = sample(g1, x, y), m = a - sample(g2, x, y), hi = v - a;
-        var spike = hi > 10 ? hi - 10 : hi < -10 ? hi + 10 : 0;
-        // blotches are a few levels; anything much larger is a real edge, so leave it
-        var wash = sample(even, x, y) - sample(base, x, y);
-        wash *= 1 - smooth((Math.abs(wash) - 12) / 14);
-        var change = tone * wash - midCut * m - highCut * hi - spikeCut * spike * (1 - highCut);
-        delta[(y * w + x) * 3 + c] = Math.round(change * 16);
+  /* the three colour planes of the region, averaged over k*k cells */
+  function reduceRGB(d, W, region, k) {
+    var w = region.w, h = region.h, sw = Math.ceil(w / k), sh = Math.ceil(h / k), n = sw * sh;
+    var p = [new Float32Array(n), new Float32Array(n), new Float32Array(n)], c = new Float32Array(n);
+    var p0 = p[0], p1 = p[1], p2 = p[2];
+    for (var y = 0; y < h; y++) {
+      var row = ((y / k) | 0) * sw, i = ((y + region.y) * W + region.x) * 4;
+      for (var x = 0; x < w; x++, i += 4) {
+        var j = row + ((x / k) | 0);
+        p0[j] += d[i]; p1[j] += d[i + 1]; p2[j] += d[i + 2]; c[j]++;
       }
     }
-    function luma(x, y) { var i = at(x, y); return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
-    var m1 = blurred(luma, w, h, mid, km);
-    var m2 = blurred(function (x, y) { var v = luma(x, y); return v * v; }, w, h, mid, km);
-    var gp = [0, 1, 2].map(function (c) { return blurred(function (x, y) { return gd[at(x, y) + c]; }, w, h, fine, kf); });
-    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-      var mean = sample(m1, x, y), spread = Math.sqrt(Math.max(0, sample(m2, x, y) - mean * mean));
-      var ok = 1 - smooth((spread - 22) / 22);
-      if (s.protect && ok) ok *= skinColour(sample(gp[0], x, y), sample(gp[1], x, y), sample(gp[2], x, y));
-      allow[y * w + x] = Math.round(ok * 255);
-    }
-    return { delta: delta, allow: allow, margin: Math.ceil(mid * 4) };
+    for (var m = 0; m < n; m++) { p0[m] /= c[m]; p1[m] /= c[m]; p2[m] /= c[m]; }
+    return p.map(function (q) { return { d: q, w: sw, h: sh, k: k }; });
+  }
+  function soften(s, radius) { return { d: blur3(s.d, s.w, s.h, radius / s.k), w: s.w, h: s.h, k: s.k }; }
+
+  /* The blurred layers of one region. They depend only on the pixels, so one
+     set serves every slider position and every stroke. */
+  function layers(img, guide, region, long) {
+    var W = img.width, d = img.data, gd = guide && guide.length === d.length ? guide : d;
+    var w = region.w, h = region.h;
+    var fine = Math.max(0.35, long * FINE), mid = Math.max(1.2, long * MID), wide = Math.max(4, long * WIDE);
+    var kf = factor(fine), km = factor(mid), kw = factor(wide);
+    var full = reduceRGB(d, W, region, kf), wider = reduceRGB(d, W, region, kw);
+    var out = {
+      g1: full.map(function (s) { return soften(s, fine); }),
+      g2: reduceRGB(d, W, region, km).map(function (s) { return soften(s, mid); }),
+      // blotches: what edge-preserving smoothing would change in the colour layer
+      wash: wider.map(function (s) {
+        var base = soften(s, mid), even = guided(base, wide / kw, 22 * 22);
+        for (var i = 0; i < even.d.length; i++) even.d[i] -= base.d[i];
+        return even;
+      }),
+      guide: (gd === d ? full : reduceRGB(gd, W, region, kf)).map(function (s) { return soften(s, fine); })
+    };
+    function luma(x, y) { var i = ((y + region.y) * W + x + region.x) * 4; return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; }
+    out.m1 = blurred(luma, w, h, mid, km);
+    out.m2 = blurred(function (x, y) { var v = luma(x, y); return v * v; }, w, h, mid, km);
+    return out;
+  }
+
+  /* Reads planes along one image row at a time (bilinear). */
+  function reader(planes, width) {
+    var tables = {};
+    var list = planes.map(function (s) {
+      var t = tables[s.k];
+      if (!t) {
+        t = tables[s.k] = { x0: new Int32Array(width), x1: new Int32Array(width), tx: new Float32Array(width) };
+        for (var x = 0; x < width; x++) {
+          var fx = clamp((x + 0.5) / s.k - 0.5, 0, s.w - 1), x0 = fx | 0;
+          t.x0[x] = x0; t.x1[x] = x0 < s.w - 1 ? x0 + 1 : x0; t.tx[x] = fx - x0;
+        }
+      }
+      return { s: s, t: t, row: new Float32Array(s.w) };
+    });
+    var values = new Float64Array(planes.length);
+    return {
+      values: values,
+      row: function (y) {
+        for (var i = 0; i < list.length; i++) {
+          var s = list[i].s, out = list[i].row;
+          var fy = clamp((y + 0.5) / s.k - 0.5, 0, s.h - 1), y0 = fy | 0, ty = fy - y0;
+          var a = y0 * s.w, b = (y0 < s.h - 1 ? y0 + 1 : y0) * s.w;
+          for (var x = 0; x < s.w; x++) out[x] = s.d[a + x] * (1 - ty) + s.d[b + x] * ty;
+        }
+      },
+      at: function (x) {
+        for (var i = 0; i < list.length; i++) {
+          var t = list[i].t, row = list[i].row, a = row[t.x0[x]];
+          values[i] = a + (row[t.x1[x]] - a) * t.tx[x];
+        }
+      }
+    };
   }
 
   /* Retouch img in place where the strokes are.
      opts.guide: the unstyled pixels (same size) used to recognise skin colour;
      opts.long: the photo's long side in img pixels;
-     opts.key: identifies img's pixels, so the analysis can be reused. */
+     opts.key: identifies img's pixels, so the work can be reused. */
   function apply(img, skin, T, opts, cache, used) {
     var W = img.width, H = img.height;
     var m = mask(skin.strokes, T, cache, used);
@@ -193,6 +243,7 @@
     }
     if (x1 <= x0) return img;
     var long = (opts && opts.long) || Math.max(W, H);
+    var key = opts && opts.key && cache ? [opts.key, T.a, T.b, T.c, T.d, T.e, T.f, W, H].join('|') : null;
     // room around the paint for the widest filter, on a fixed grid
     var pad = Math.ceil(Math.max(long * MID * 4, long * WIDE * 4));
     var rx = Math.floor(Math.max(0, x0 - pad) / SNAP) * SNAP, ry = Math.floor(Math.max(0, y0 - pad) / SNAP) * SNAP;
@@ -201,20 +252,65 @@
       w: Math.min(W, Math.ceil((x1 + pad) / SNAP) * SNAP) - rx,
       h: Math.min(H, Math.ceil((y1 + pad) / SNAP) * SNAP) - ry
     };
-    var key = opts && opts.key && ['skan', opts.key, T.a, T.b, T.c, T.d, T.e, T.f, W, H, region.x, region.y, region.w, region.h,
-      skin.tone, skin.texture, skin.blemish, skin.preserve, skin.protect].join('|');
-    var an = (key && cache && cache[key]) || analyse(img, opts && opts.guide, region, long, skin);
-    if (key && used) used[key] = an;
+    // Previews and ordinary photos are prepared whole: a growing stroke reuses the
+    // work, and preview and export of the same size give identical pixels.
+    if (W * H <= PREPARE_WHOLE) region = { x: 0, y: 0, w: W, h: H };
+    else if (key) key += '|' + [region.x, region.y, region.w, region.h].join(',');
+
+    var L = key && cache['sklay|' + key];
+    if (!L) L = layers(img, opts && opts.guide, region, long);
+    if (key && used) used['sklay|' + key] = L;
+    // per pixel changes, kept between renders while the sliders stay put
+    var dkey = key && 'skan|' + [key, skin.tone, skin.texture, skin.blemish, skin.preserve, skin.protect].join('|');
+    var an = dkey && cache[dkey];
+    if (!an && dkey) {
+      var size = region.w * region.h;
+      an = { delta: new Int16Array(size * 3), allow: new Uint8Array(size), done: new Uint8Array(size) };
+    }
+    if (an && used) used[dkey] = an;
+
+    var tone = skin.tone / 100, keep = skin.preserve / 100, protect = !!skin.protect;
+    // capped so that even the strongest settings leave some shape and pores
+    var midCut = Math.min(0.75, skin.blemish / 100 * 0.65 + tone * 0.2);
+    var highCut = skin.texture / 100 * (1 - keep) * 0.65;
+    var spikeCut = skin.blemish / 100 * (0.95 - keep * 0.55);
     var d = img.data, strength = skin.strength / 100;
+    var R = reader(L.g1.concat(L.g2, L.wash, L.guide, [L.m1, L.m2]), region.w), v = R.values;
+    var change = [0, 0, 0];
     for (y = y0; y < y1; y++) {
+      var ly = y - region.y;
+      R.row(ly);
       for (x = x0; x < x1; x++) {
-        var v = m[y * W + x];
-        if (!v) continue;
-        var j = (y - region.y) * region.w + x - region.x;
-        var k = v * strength * an.allow[j] / 255;
+        var cover = m[y * W + x];
+        if (!cover) continue;
+        var lx = x - region.x, j = ly * region.w + lx, o = (y * W + x) * 4, p = j * 3, c, allow;
+        if (an && an.done[j]) {
+          allow = an.allow[j] / 255;
+          change[0] = an.delta[p] / 16; change[1] = an.delta[p + 1] / 16; change[2] = an.delta[p + 2] / 16;
+        } else {
+          R.at(lx);
+          var mean = v[12], spread = Math.sqrt(Math.max(0, v[13] - mean * mean));
+          var ok = 1 - smooth((spread - 22) / 22);          // eyes, brows, hair, outlines
+          if (protect && ok) ok *= skinColour(v[9], v[10], v[11]);
+          allow = Math.round(ok * 255) / 255;
+          // the source pixel is still untouched: each pixel is visited once per render
+          for (c = 0; c < 3; c++) {
+            var a = v[c], band = a - v[3 + c], hi = d[o + c] - a;
+            band *= 1 - smooth((Math.abs(band) - 24) / 30);     // strong edges are features, not blemishes
+            var spike = hi > 10 ? hi - 10 : hi < -10 ? hi + 10 : 0;
+            // blotches are a few levels; anything much larger is a real edge, so leave it
+            var wash = v[6 + c];
+            wash *= 1 - smooth((Math.abs(wash) - 12) / 14);
+            change[c] = Math.round((tone * wash - midCut * band - highCut * hi - spikeCut * spike * (1 - highCut)) * 16) / 16;
+          }
+          if (an) {
+            an.done[j] = 1; an.allow[j] = Math.round(ok * 255);
+            an.delta[p] = change[0] * 16; an.delta[p + 1] = change[1] * 16; an.delta[p + 2] = change[2] * 16;
+          }
+        }
+        var k = cover * strength * allow;
         if (!k) continue;
-        var o = (y * W + x) * 4, p = j * 3;
-        d[o] += k * an.delta[p] / 16; d[o + 1] += k * an.delta[p + 1] / 16; d[o + 2] += k * an.delta[p + 2] / 16;
+        d[o] += k * change[0]; d[o + 1] += k * change[1]; d[o + 2] += k * change[2];
       }
     }
     return img;
@@ -222,6 +318,6 @@
 
   global.PhotoSkin = {
     DEFAULTS: DEFAULTS, settings: settings, copy: copy, isActive: isActive,
-    mask: mask, skinColour: skinColour, analyse: analyse, apply: apply
+    mask: mask, skinColour: skinColour, apply: apply
   };
 })(typeof window !== 'undefined' ? window : globalThis);

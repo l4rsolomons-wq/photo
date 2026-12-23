@@ -939,7 +939,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   $('btnFlipH').click(); await sleep(900);
   const P0 = snap();
 
-  check('skin: tool is offered and its controls are hidden', !q('[data-tool="skin"]').hidden && $('rtSkinBox').hidden);
+  check('skin: tool is offered and its controls are hidden', !q('[data-tool="skin"]').hidden && q('[data-tool="skin"]').style.display === '' && $('rtSkinBox').hidden);
   q('[data-tool="skin"]').click(); await sleep(200);
   check('skin: dedicated controls open', !$('rtSkinBox').hidden && !overlay.hidden && $('rtBrushBox').hidden && $('rtToneBox').hidden && !$('rtPaintBox').hidden && $('toolChip').textContent === 'Skin retouch');
   check('skin: five separate settings', [...$('rtSkinSliders').querySelectorAll('input[type=range]')].map(i => i.getAttribute('aria-label')).join() === 'Tone smoothing,Texture refinement,Blemish reduction,Texture preservation,Strength');
