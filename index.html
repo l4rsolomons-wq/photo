@@ -290,7 +290,7 @@
     <section class="panel-view" id="panel-retouch">
       <div class="panel-head">
         <h2>Retouch</h2>
-        <button id="rtRemoveAll" class="mini-btn" title="Remove every retouch, selection, gradient, dodge, burn and blur">Reset</button>
+        <button id="rtRemoveAll" class="mini-btn" title="Remove every retouch, selection, gradient, skin, dodge, burn and blur">Reset</button>
       </div>
       <div class="rt-tools" role="group" aria-label="Retouching tools">
         <button type="button" class="ghost-btn rt-tool" data-tool="heal" title="Healing brush" aria-pressed="false">Heal</button>
@@ -300,6 +300,7 @@
         <button type="button" class="ghost-btn rt-tool" data-tool="focus" title="Focus and blur effects" aria-pressed="false">Blur</button>
         <button type="button" class="ghost-btn rt-tool" data-tool="dodge" hidden title="Dodge: lighten by painting" aria-pressed="false">Dodge</button>
         <button type="button" class="ghost-btn rt-tool" data-tool="burn" hidden title="Burn: darken by painting" aria-pressed="false">Burn</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="skin" hidden style="display:none" title="Skin retouching (frequency separation)" aria-pressed="false">Skin</button>
       </div>
       <div class="rt-actions" id="rtActions" hidden>
         <button type="button" class="ghost-btn" id="rtUndo">Undo</button>
@@ -320,6 +321,23 @@
         <p class="panel-hint" id="rtToneCount"></p>
         <ul id="rtStrokes" aria-label="Dodge and Burn strokes, newest first"></ul>
         <button type="button" class="ghost-btn wide" id="rtToneClear">Clear Dodge &amp; Burn</button>
+      </div>
+
+      <div id="rtSkinBox" hidden>
+        <button type="button" class="ghost-btn wide primary-ghost" id="rtSkinBefore" aria-pressed="false">Show before</button>
+        <div id="rtSkinSliders" role="group" aria-label="Skin retouching"></div>
+        <label class="check-row"><input type="checkbox" id="rtSkinProtect" checked> Only change skin-like colours</label>
+        <p class="panel-hint">Nothing changing on a black-and-white or tinted photo? Turn this off.</p>
+        <details class="rt-group" open>
+          <summary>Skin brush</summary>
+          <div id="rtSkinBrush"></div>
+          <label class="check-row"><input type="checkbox" id="rtSkinPressure" checked> Pen pressure controls intensity</label>
+        </details>
+        <p class="panel-hint" id="rtSkinCount"></p>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn grow" id="rtSkinDefaults">Reset settings</button>
+          <button type="button" class="ghost-btn grow" id="rtSkinClear">Clear strokes</button>
+        </div>
       </div>
 
       <div id="rtCloneBox" hidden>
@@ -831,6 +849,7 @@
 <script src="js/resize.js"></script>
 <script src="js/studio.js"></script>
 <script src="js/dodgeburn.js"></script>
+<script src="js/skin.js"></script>
 <script src="js/retouch.js"></script>
 <script src="js/retouch-ui.js"></script>
 <script src="js/creative.js"></script>

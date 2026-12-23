@@ -5,7 +5,7 @@
    attached to the picture through crop, rotate, flip and resize.
 
      original -> heal/clone -> crop/rotate -> enhance -> preset -> adjustments
-              -> selections & gradients -> dodge & burn -> focus blur
+              -> skin retouching -> selections & gradients -> dodge & burn -> focus blur
               -> output framing */
 (function (global) {
   'use strict';
@@ -29,7 +29,7 @@
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function smooth(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
-  function empty() { return { ops: [], layers: [], focus: null, db: [] }; }
+  function empty() { return { ops: [], layers: [], focus: null, db: [], skin: global.PhotoSkin.settings() }; }
 
   /* Strokes and operations are never changed once committed, so history
      snapshots share them and copy only the containers. */
@@ -37,6 +37,7 @@
     return {
       ops: r.ops.slice(),
       db: (r.db || []).slice(),       // dodge & burn strokes
+      skin: global.PhotoSkin.copy(r.skin),
       layers: r.layers.map(function (l) {
         var out = {};
         for (var k in l) out[k] = l[k];
@@ -68,10 +69,11 @@
     return f.type !== 'background' || f.strokes.some(function (s) { return !s.erase; });
   }
   function isActive(r) {
-    return !!r && (r.ops.length > 0 || hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus));
+    return !!r && (r.ops.length > 0 || hasSkin(r) || hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus));
   }
   function hasDodgeBurn(r) { return !!(r.db && r.db.length); }
-  function hasLocal(r) { return !!r && (hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus)); }
+  function hasSkin(r) { return !!global.PhotoSkin && global.PhotoSkin.isActive(r.skin); }
+  function hasLocal(r) { return !!r && (hasSkin(r) || hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus)); }
 
   /* ---------------- coordinates ---------------- */
   /* Maps original-photo pixels <-> pixels of the image being processed.
@@ -353,11 +355,16 @@
   /* All selections, gradients and the focus effect. Returns img itself when
      there is nothing to do, otherwise a new buffer (img is left untouched).
      cache (optional object) keeps masks between preview renders. */
-  function applyLocal(img, retouch, T, engine, cache) {
+  /* source: { guide, key } describe the pixels for skin retouching (optional) */
+  function applyLocal(img, retouch, T, engine, cache, source) {
     if (!hasLocal(retouch)) return img;
     var out = { data: new Uint8ClampedArray(img.data), width: img.width, height: img.height };
     var tkey = [T.a, T.b, T.c, T.d, T.e, T.f, T.w, T.h].join(',');
     var used = {};
+    if (hasSkin(retouch)) {
+      global.PhotoSkin.apply(out, retouch.skin, T,
+        { long: T.long * T.scale, guide: source && source.guide, key: source && source.key }, cache, used);
+    }
     retouch.layers.forEach(function (layer) {
       if (!layerActive(layer)) return;
       var key = tkey + JSON.stringify([layer.type, layer.invert, layer.strokes, layer.cx, layer.cy, layer.size, layer.angle, layer.feather, layer.aspect]);

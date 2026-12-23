@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Skin Retouching (v1.8)** | Paint to even skin tone and soften blemishes while keeping texture (frequency separation). See *Skin Retouching* below. |
 | **Dodge & Burn (v1.7)** | Paint to lighten or darken shadows, midtones or highlights. See *Dodge and Burn* below. |
 | **RGB Curves (v1.6)** | Combined, red, green and blue tone curves with a touch-friendly editor. See *RGB Curves* below. |
 | **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
@@ -176,6 +177,26 @@ Open **Retouch** and choose **Dodge** (lighten) or **Burn** (darken), then paint
 - Runs after presets, sliders, curves, selections and gradients, and before focus blur. Preview and export use the same code.
 - Like other retouching, strokes are not saved in *Mine* looks or between sessions.
 
+## Skin Retouching (v1.8)
+
+Open **Retouch**, choose **Skin**, and paint over the skin. The photo is split into a smooth layer (colour and tone) and a detail layer (texture), and each is adjusted separately.
+
+| Control | What it does |
+|---|---|
+| **Tone smoothing** | Evens blotchy colour and tone in the smooth layer. |
+| **Texture refinement** | Softens the finest detail. Texture preservation limits it. |
+| **Blemish reduction** | Reduces small spots and marks. |
+| **Texture preservation** | How much pore detail is kept. |
+| **Strength** | Scales the whole effect. |
+| **Size, Feather, Intensity** | The brush. With a pen, pressure can scale the intensity. |
+| **Protect eyes, hair and background** | Limits the effect to skin-like colours and leaves high-contrast detail alone. |
+
+- **Show before** compares without changing anything. **Erase** removes retouching where you paint, **Clear skin strokes** removes it all, and **Reset settings** restores the defaults. Each setting also has its own reset button.
+- Non-destructive: only strokes and settings are stored, in original-photo positions, so they follow crop, rotate and resize. **Undo/redo** covers every change.
+- Runs on your device before selections, gradients, Dodge & Burn and focus blur. Preview and export use the same code.
+- Protection is based on colour and contrast, not face detection. Lips, or skin-coloured objects and hair, can be affected if painted over; use **Erase** there. Turn protection off for very unusual lighting or black-and-white photos.
+- Strokes are not saved in *Mine* looks or between sessions.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -205,6 +226,7 @@ js/resize.js        Size presets, fit layout and resampling (DOM-free)
 js/curves.js        RGB curve model and lookup tables (DOM-free)
 js/curves-ui.js     Curve editor: graph, channels, pointer and keyboard editing
 js/dodgeburn.js     Dodge & Burn strokes and tone curves (DOM-free)
+js/skin.js          Skin retouching: frequency separation and skin protection (DOM-free)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
@@ -273,13 +295,14 @@ exports stay pristine.
 npm test            # also tests/studio.test.js (enhancement and resizing)
                     # plus tests/retouch.test.js and tests/creative.test.js
                     # and tests/curves.test.js (RGB curves);
-                    # and tests/dodgeburn.test.js (Dodge & Burn);
+                    # and tests/dodgeburn.test.js (Dodge & Burn)
+                    # and tests/skin.test.js (Skin Retouching);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v10 cache,
+                    # worker answers correctly, SW audit (v11 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

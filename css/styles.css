@@ -614,7 +614,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   #panel-retouch > .panel-head{order:0}
   #panel-retouch > .rt-tools{order:1}
   #panel-retouch > .rt-actions{order:2}
-  #rtCloneBox,#rtPaintBox,#rtFocusBox,#rtGradientBox,#rtToneBox{order:3 !important}
+  #rtCloneBox,#rtPaintBox,#rtFocusBox,#rtGradientBox,#rtToneBox,#rtSkinBox{order:3 !important}
   #panel-retouch > #rtAdjBox{order:4}
   #panel-retouch > #rtShapeBox{order:6}
   #panel-retouch > #rtBrushBox{order:6}
@@ -894,3 +894,8 @@ body.fs-preview #leftPanel,body.fs-preview #inspector,body.fs-preview #mobileNav
 @media (pointer:coarse){
   #rtStrokes li button,#rtToneBox .btn-row .ghost-btn{min-width:44px;min-height:44px}
 }
+
+/* ---------- v1.8 skin retouching ---------- */
+#rtSkinBox .btn-row .ghost-btn{justify-content:center;min-width:0;padding-left:4px;padding-right:4px}
+#rtSkinClear:disabled{opacity:.4}
+#rtSkinSliders .adj-row label{white-space:normal;overflow:visible;line-height:1.25}
