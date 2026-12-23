@@ -206,6 +206,90 @@ check('crop applied (crop info)', /Crop:/.test(document.getElementById('cropInfo
 document.getElementById('btnResetCrop').click();
 await sleep(400);
 
+// --- crop mode state (entering, switching tools, apply, cancel, reset, undo) ---
+{
+  const $id = id => document.getElementById(id);
+  const rail = n => document.querySelector('.rail-btn[data-panel="' + n + '"]').click();
+  const mnav = n => document.querySelector('.mnav-btn[data-panel="' + n + '"]').click();
+  // every sign of crop mode must agree
+  const on = () => !$id('cropOverlay').hidden && !$id('cropModeActions').hidden && $id('btnCropMode').classList.contains('toggle-on');
+  const off = () => $id('cropOverlay').hidden && $id('cropModeActions').hidden && !$id('btnCropMode').classList.contains('toggle-on') &&
+    $id('btnCropMode').textContent === 'Start cropping';
+  const cropped = () => /Crop:/.test($id('cropInfo').textContent);
+  const draw = async () => { pe('pointerdown', 100, 80, overlay); pe('pointermove', 500, 420, window); pe('pointerup', 500, 420, window); await sleep(100); };
+
+  for (const [nav, label] of [[rail, 'rail'], [mnav, 'mobile nav']]) {
+    for (const other of ['presets', 'enhance', 'adjustments', 'retouch', 'studio', 'resize', 'effects', 'filters', 'mypresets']) {
+      nav('crop'); await sleep(100);
+      check(label + ': selecting Crop starts crop mode', on());
+      nav(other); await sleep(100);
+      check(label + ': selecting ' + other + ' leaves crop mode', off());
+    }
+    nav('crop'); await sleep(100);
+    document.querySelector(label === 'rail' ? '.rail-btn[data-export]' : '.mnav-btn[data-export]').click(); await sleep(200);
+    check(label + ': Export leaves crop mode', off() && !$id('exportModal').hidden);
+    $id('btnExportClose').click(); await sleep(100);
+    nav('presets'); await sleep(100);
+  }
+  for (const [how, leave] of [
+    ['header Export', () => $id('btnExport').click()],
+    ['Tune button', () => $id('btnMobileTune').click()],
+    ['panel close button', () => document.querySelector('.sheet-close').click()],
+    ['tapping Crop again (mobile)', () => mnav('crop')],
+    ['Escape', () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]
+  ]) {
+    mnav('presets'); mnav('crop'); await sleep(100);
+    const was = on();
+    leave(); await sleep(150);
+    check(how + ' leaves crop mode', was && off());
+    $id('exportModal').hidden = true;
+  }
+
+  rail('crop'); await draw();
+  const pending = $id('cropInfo').textContent;
+  rail('crop'); await sleep(100);
+  check('selecting Crop again keeps the box in progress', on() && $id('cropInfo').textContent === pending, pending);
+  rail('adjustments'); await sleep(100);
+  check('switching tools discards the unapplied crop', off() && !cropped());
+
+  rail('crop'); await draw(); $id('btnCropCancel').click(); await sleep(200);
+  check('Cancel leaves crop mode without cropping', off() && !cropped());
+
+  $id('btnCropMode').click(); await draw(); $id('btnCropApply').click(); await sleep(400);
+  const applied = $id('cropInfo').textContent;
+  check('Apply crops and leaves crop mode', off() && cropped(), applied);
+  $id('btnUndo').click(); await sleep(400);
+  check('undo removes the crop', off() && !cropped());
+  $id('btnRedo').click(); await sleep(400);
+  check('redo restores the crop', off() && $id('cropInfo').textContent === applied);
+  rail('crop'); await sleep(100); $id('btnUndo').click(); await sleep(400);
+  check('undo while cropping leaves crop mode', off() && !cropped());
+  $id('btnRedo').click(); await sleep(400);
+  rail('crop'); await sleep(100); $id('btnResetCrop').click(); await sleep(400);
+  check('Remove crop leaves crop mode', off() && !cropped());
+  rail('crop'); await sleep(100); $id('btnResetCrop').click(); await sleep(200);
+  check('Remove crop with nothing applied still leaves crop mode', off());
+  for (const [how, sel, undoIt] of [
+    ['Split compare', '.seg-btn[data-compare="split"]', '.seg-btn[data-compare="off"]'],
+    ['Side by side compare', '.seg-btn[data-compare="side"]', '.seg-btn[data-compare="off"]'],
+    ['Full screen', '#btnFullscreen', '#btnExitFs']
+  ]) {
+    rail('presets'); rail('crop'); await sleep(100);
+    const was = on();
+    document.querySelector(sel).click(); await sleep(200);
+    check(how + ' leaves crop mode', was && off());
+    document.querySelector(undoIt).click(); await sleep(150);
+  }
+  for (const flip of ['btnFlipH', 'btnFlipV', 'btnRotR']) {
+    rail('crop'); await draw(); $id('btnCropApply').click(); await sleep(300);
+    const had = cropped();
+    rail('presets'); rail('crop'); await sleep(100); $id(flip).click(); await sleep(400);
+    check(flip + ' leaves crop mode and clears the crop readout', had && off() && !cropped());
+    $id('btnUndo').click(); await sleep(300); $id('btnUndo').click(); await sleep(300);
+  }
+  rail('presets'); await sleep(200);
+}
+
 // --- save custom preset + apply + delete ---
 document.getElementById('customName').value = 'Smoke Test Look';
 document.getElementById('btnSavePreset').click();
