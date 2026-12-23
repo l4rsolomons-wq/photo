@@ -185,6 +185,7 @@
     if (retouchUI) retouchUI.cancelDrag();
     syncSource();
     if (state.cropMode) exitCropMode(false);
+    else updateCropInfo();
     afterEdit();
     preEdit = snapshot(); // a still-focused slider starts from the restored state
   }
@@ -884,7 +885,10 @@
     layoutStage();
   });
   document.querySelectorAll('.seg-btn[data-compare]').forEach(function (b) {
-    b.addEventListener('click', function () { setCompareMode(b.dataset.compare); });
+    b.addEventListener('click', function () {
+      if (b.dataset.compare !== 'off') leaveCrop();
+      setCompareMode(b.dataset.compare);
+    });
   });
   document.querySelectorAll('.view-extra').forEach(function (b) {
     b.addEventListener('click', function () { $(b.dataset.view).click(); });
@@ -1398,12 +1402,17 @@
   function exitCropMode(rerender) {
     state.cropMode = false;
     cropTemp = null;
+    cropDrag = null;
     $('cropOverlay').hidden = true;
     $('btnCropMode').textContent = 'Start cropping';
     $('btnCropMode').classList.remove('toggle-on');
     $('cropModeActions').hidden = true;
     updateCropInfo();
     if (rerender !== false) requestRender();
+  }
+  /* going to another tool drops the unapplied box; an applied crop is kept */
+  function leaveCrop() {
+    if (state.cropMode) exitCropMode(true);
   }
   function updateCropInfo() {
     var el = $('cropInfo');
@@ -1494,6 +1503,7 @@
     positionCropBox();
   });
   window.addEventListener('pointerup', function () { cropDrag = null; });
+  window.addEventListener('pointercancel', function () { cropDrag = null; });
   $('btnCropMode').addEventListener('click', function () {
     if (state.cropMode) exitCropMode(true);
     else enterCropMode(false);
@@ -1510,6 +1520,7 @@
   });
   $('btnCropCancel').addEventListener('click', function () { exitCropMode(true); });
   $('btnResetCrop').addEventListener('click', function () {
+    leaveCrop();
     if (!state.geometry.crop) { toast('No crop to remove.'); return; }
     pushHistory();
     state.geometry.crop = null;
@@ -1538,7 +1549,7 @@
     pushHistory();
     state.geometry.flipH = !state.geometry.flipH;
     state.geometry.crop = null;
-    fxCache.key = null; updateStatusUI(); requestRender();
+    fxCache.key = null; updateCropInfo(); updateStatusUI(); requestRender();
   });
   $('btnFlipV').addEventListener('click', function () {
     if (!state.image) return;
@@ -1546,7 +1557,7 @@
     pushHistory();
     state.geometry.flipV = !state.geometry.flipV;
     state.geometry.crop = null;
-    fxCache.key = null; updateStatusUI(); requestRender();
+    fxCache.key = null; updateCropInfo(); updateStatusUI(); requestRender();
   });
 
   /* ---------------- custom presets UI ---------------- */
@@ -1967,6 +1978,7 @@
     return putCanvas(null, result);
   }
   function openExport() {
+    leaveCrop();
     if (!state.image) { toast('Open a photo first.'); return; }
     $('exportName').value = exportBaseName() + '-edited';
     $('exportModal').hidden = false;
@@ -2087,6 +2099,7 @@
     catch (e) { return window.innerWidth <= 1024; }
   }
   function closeSheets() {
+    leaveCrop();
     if (retouchUI) retouchUI.done();
     if (creativeUI) creativeUI.setActive(false);
     $('leftPanel').classList.remove('open');
@@ -2098,6 +2111,7 @@
   function switchPanel(name) {
     if (name !== 'retouch' && retouchUI) retouchUI.done();
     if (name !== 'studio' && creativeUI) creativeUI.setActive(false);
+    if (name !== 'crop') leaveCrop();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -2111,6 +2125,8 @@
       $('btnMobileTune').classList.remove('active');
     }
     if (name === 'studio' && creativeUI) creativeUI.setActive(true);
+    // choosing Crop starts cropping; choosing it again keeps the box in progress
+    if (name === 'crop' && state.image && !state.cropMode) enterCropMode(false);
   }
   document.querySelectorAll('.rail-btn[data-panel]').forEach(function (b) {
     b.addEventListener('click', function () { switchPanel(b.dataset.panel); });
@@ -2178,7 +2194,7 @@
       if (v) toast('Full-screen preview — double-click photo or ✕ to exit');
     });
   }
-  $('btnFullscreen').addEventListener('click', function () { setFullscreen(true); });
+  $('btnFullscreen').addEventListener('click', function () { leaveCrop(); setFullscreen(true); });
   $('btnExitFs').addEventListener('click', function () { setFullscreen(false); });
   editCanvas.addEventListener('dblclick', function () {
     if (document.body.classList.contains('fs-preview')) setFullscreen(false);
