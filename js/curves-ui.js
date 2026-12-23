@@ -199,7 +199,7 @@
       app.toast('Curves reset (Undo brings them back)');
     });
 
-    /* ---------------- Sliders | Curves switch ---------------- */
+    /* ---------------- Sliders | Curves | HSL switch ---------------- */
     function view(name) {
       flush();
       document.querySelectorAll('[data-adjust-view]').forEach(function (b) {
@@ -210,9 +210,11 @@
       $('adjustGroups').hidden = name !== 'sliders';
       $('btnResetAdjust').hidden = name !== 'sliders';
       $('curvesView').hidden = name !== 'curves';
+      if ($('hslView')) $('hslView').hidden = name !== 'hsl';
+      app.viewChanged();
       // on a phone, bring the channel tabs and graph into the short sheet together
-      var tabs = document.querySelector('.curve-channels');
-      if (name === 'curves' && tabs.scrollIntoView && window.matchMedia &&
+      var tabs = name === 'hsl' ? $('hslChips') : document.querySelector('.curve-channels');
+      if (name !== 'sliders' && tabs.scrollIntoView && window.matchMedia &&
           window.matchMedia('(max-width:1024px) and (max-aspect-ratio:13/10), (max-width:559px)').matches) {
         tabs.scrollIntoView({ block: 'start' });
       }

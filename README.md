@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **HSL Color Mixer (v1.9)** | Hue, saturation and luminance for eight colour ranges, under **Adjust → HSL Mixer**. See *HSL Color Mixer* below. |
 | **Skin Retouching (v1.8)** | Paint to even skin tone and soften blemishes while keeping texture (frequency separation). See *Skin Retouching* below. |
 | **Dodge & Burn (v1.7)** | Paint to lighten or darken shadows, midtones or highlights. See *Dodge and Burn* below. |
 | **RGB Curves (v1.6)** | Combined, red, green and blue tone curves with a touch-friendly editor. See *RGB Curves* below. |
@@ -177,6 +178,17 @@ Open **Retouch** and choose **Dodge** (lighten) or **Burn** (darken), then paint
 - Runs after presets, sliders, curves, selections and gradients, and before focus blur. Preview and export use the same code.
 - Like other retouching, strokes are not saved in *Mine* looks or between sessions.
 
+## HSL Color Mixer (v1.9)
+
+Open **Adjust**, then the **HSL Mixer** tab. Pick Red, Orange, Yellow, Green, Aqua, Blue, Purple or Magenta, then move **Hue**, **Saturation** or **Luminance**.
+
+- **Hue** turns the colour by up to 30° each way, keeping its brightness. **Saturation** goes from grey to as vivid as the colour can get without clipping. **Luminance** darkens or lightens while keeping hue and saturation.
+- Neighbouring ranges ease into each other. Greys, black and white are not affected, and very pale colours respond partially.
+- **Show before** compares without changing anything. Reset one slider, one colour or all of HSL. **Undo/redo** covers every change.
+- Applied after presets, sliders and RGB curves, and before retouching. Preview, export, thumbnails and *Mine* looks use the same code. It runs on your device and works offline.
+- Very bright colours have little room to get brighter without washing out, so positive luminance has a small effect on them.
+- Opposite, extreme hue shifts on neighbouring ranges can fold colours together in smooth gradients.
+
 ## Skin Retouching (v1.8)
 
 Open **Retouch**, choose **Skin**, and paint over the skin. The photo is split into a smooth layer (colour and tone) and a detail layer (texture), and each is adjusted separately.
@@ -227,6 +239,8 @@ js/curves.js        RGB curve model and lookup tables (DOM-free)
 js/curves-ui.js     Curve editor: graph, channels, pointer and keyboard editing
 js/dodgeburn.js     Dodge & Burn strokes and tone curves (DOM-free)
 js/skin.js          Skin retouching: frequency separation and skin protection (DOM-free)
+js/hsl.js           HSL colour mixer model (DOM-free)
+js/hsl-ui.js        HSL mixer controls in the Adjust panel
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
@@ -296,13 +310,14 @@ npm test            # also tests/studio.test.js (enhancement and resizing)
                     # plus tests/retouch.test.js and tests/creative.test.js
                     # and tests/curves.test.js (RGB curves);
                     # and tests/dodgeburn.test.js (Dodge & Burn)
-                    # and tests/skin.test.js (Skin Retouching);
+                    # and tests/skin.test.js (Skin Retouching)
+                    # and tests/hsl.test.js (HSL Color Mixer);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v11 cache,
+                    # worker answers correctly, SW audit (v12 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,
