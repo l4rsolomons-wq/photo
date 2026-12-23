@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
 | **Enhance (v1.3)** | Histogram-based Auto Enhance, 8 one-click profiles, 0–100% strength and 15 sliders with individual reset. See below. |
 | **Resize (v1.3)** | Size presets for WhatsApp, social media, desktop wallpapers and general use, custom width / height / percentage, five fit modes, three resampling qualities. See below. |
 | **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
@@ -95,6 +96,31 @@ Custom sizes are limited to 8192 px per side and 40 megapixels.
 The **estimated** file size is extrapolated from the preview; the **actual**
 size appears after *Measure* or an export.
 
+## Retouching and selective editing (v1.4)
+
+Open **Retouch** in the side rail or bottom bar. Undo, Redo, Cancel (discard
+this tool's changes) and Done are at the top of the panel; `Esc` cancels the
+stroke in progress.
+
+| Tool | What it does |
+|---|---|
+| **Healing brush** | Size, hardness, strength. Copies a nearby patch when its surroundings match closely; otherwise blends the surrounding colours and adds only fine grain. |
+| **Clone stamp** | Tap *Set source* (or Alt-click), then paint. Size, hardness, opacity, aligned / non-aligned, source crosshair. |
+| **Selective brush** | Paint or erase a selection (several allowed, each invertible), then exposure, brightness, contrast, saturation, temperature, tint, highlights, shadows, clarity, sharpness and blur. The selection stays editable. |
+| **Gradients** | Linear and radial: move, size, rotate, feather, invert, amount; editable at any time. |
+| **Focus & blur** | Gaussian, background (paint the subject to keep), radial focus, linear focus, tilt-shift; previewed live. |
+
+Order of processing: original → heal / clone → crop / rotate → enhance → preset
+→ adjustments → selections and gradients → focus blur → resize. Strokes are
+stored in original-photo pixels, so they stay attached through crop, rotate and
+resize, and the original is never modified.
+
+**Limits.** Healing is for small flaws: use a brush just larger than the mark.
+It does not remove large or complex objects, and an edge or pattern running
+through a flaw may come out soft (use the clone stamp there). There is no
+automatic subject detection, so background blur needs the subject painted.
+Clone and heal edits on very large photos take a second or two to apply.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -121,6 +147,8 @@ js/worker.js        Off-thread preview renderer for heavy effects (same engine, 
 js/looks.js         Pro Look renderers (DOM-free, resolution-independent)
 js/enhance.js       Histogram analysis and enhancement (DOM-free)
 js/resize.js        Size presets, fit layout and resampling (DOM-free)
+js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
+js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/studio.js        Enhance / Resize / Export panel controllers
 js/engine.js        Classical processing engine (pure, DOM-free, unit-testable)
 js/sample.js        Procedural sample photograph
@@ -182,7 +210,8 @@ exports stay pristine.
 ## Tests
 
 ```bash
-npm test            # also tests/studio.test.js (enhancement and resizing);
+npm test            # also tests/studio.test.js (enhancement and resizing)
+                    # and tests/retouch.test.js (retouching);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are

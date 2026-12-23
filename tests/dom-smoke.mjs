@@ -35,7 +35,7 @@ const dom = await JSDOM.fromFile(path.join(ROOT, 'index.html'), {
     class FakeCtx {
       constructor(canvas) { this.canvas = canvas; }
       save() {} restore() {} translate() {} rotate() {} scale() {}
-      setTransform() {} resetTransform() {}
+      setTransform() {} resetTransform() {} setLineDash() {}
       drawImage() {}
       fillRect() {} clearRect() {} strokeRect() {}
       beginPath() {} moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {}
@@ -236,7 +236,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (10 buttons)', document.querySelectorAll('.mnav-btn').length === 10, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (11 buttons)', document.querySelectorAll('.mnav-btn').length === 11, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -372,7 +372,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const plain = pixels();
 
   const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
-  check('rail has the v1.3 sections in order', order.join() === 'Presets,Enhance,Adjust,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  check('rail has the v1.3 sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Crop,Resize,Effects,Export,Filters,Mine', order.join());
   document.querySelector('.rail-btn[data-panel="enhance"]').click();
   check('enhance panel opens', $('panel-enhance').classList.contains('active'));
   check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
@@ -522,6 +522,21 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   insp.querySelector('.sheet-close').click();
   check('tune sheet closes', !insp.classList.contains('open'));
   check('view shortcuts present', window.document.querySelectorAll('.view-extra').length === 2);
+}
+
+{
+  const $ = id => window.document.getElementById(id);
+  const tool = n => window.document.querySelector('[data-tool="' + n + '"]');
+  for (const n of ['heal', 'clone', 'select', 'gradient', 'focus']) {
+    tool(n).click();
+    await sleep(60);
+    check('retouch tool ' + n + ' activates', tool(n).classList.contains('active') && !$('toolOverlay').hidden && !$('toolChip').hidden);
+  }
+  check('five focus & blur modes plus off', window.document.querySelectorAll('#rtFocusTypes button').length === 6);
+  tool('gradient').click(); $('rtAddLinear').click(); $('rtAddRadial').click(); await sleep(200);
+  check('gradients can be added and chosen', $('rtLayer').options.length >= 2);
+  $('rtCancel').click(); await sleep(200);
+  check('cancel puts the tool away', $('toolOverlay').hidden);
 }
 
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));

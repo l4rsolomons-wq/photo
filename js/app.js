@@ -11,6 +11,7 @@
   var PP = window.PhotoPresets;
   var En = window.PhotoEnhance;
   var R = window.PhotoResize;
+  var RT = window.PhotoRetouch;
   var PREVIEW_MAX = 1600;
   // Adaptive preview resolution: phones render at a smaller working size so
   // sliders stay fluid; export always renders at full resolution.
@@ -42,6 +43,7 @@
     enhance: En.defaults(),     // photo corrections, applied before the preset
     resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
     resample: 'high',          // fast | balanced | high (preference, not history)
+    retouch: RT.empty(),       // heal/clone strokes, selections, gradients, focus blur
     compareMode: 'off',        // off | split | side
     splitPos: 50,
     holdOriginal: false,
@@ -58,6 +60,11 @@
   var fxCache = { key: null, data: null };
   var baseCache = { key: null }, enhCache = { key: null }, analysisCache = { key: null };
   var studio = null;          // Enhance / Resize / Export panels (js/studio.js)
+  var retouchUI = null;       // Retouch panel and overlay (js/retouch-ui.js)
+  var healed = null;          // full-size copy with heal/clone applied (only when used)
+  var lastFrame = null;       // how the preview maps back to the photo
+  var globalCache = { key: null, data: null };  // render before local edits
+  var maskCache = {};
   var smoothCache = {}; // bilateral results keyed by image+geometry+dims (strength-independent)
   var preEdit = null;
   var thumbCache = {};
@@ -116,12 +123,16 @@
       presetId: state.presetId, strength: state.strength,
       manual: clone(state.manual), fx: clone(state.fx),
       geometry: clone(state.geometry),
-      enhance: clone(state.enhance), resize: clone(state.resize)
+      enhance: clone(state.enhance), resize: clone(state.resize),
+      retouch: RT.copy(state.retouch)
     };
   }
   function sameSnap(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function pushHistory() {
-    past.push(snapshot());
+    recordHistory(snapshot());
+  }
+  function recordHistory(before) {
+    past.push(before);
     if (past.length > 60) past.shift();
     future = [];
     updateUndoBtns();
@@ -138,6 +149,8 @@
     state.geometry = clone(s.geometry);
     state.enhance = clone(s.enhance);
     state.resize = clone(s.resize);
+    state.retouch = RT.copy(s.retouch);
+    if (retouchUI) retouchUI.cancelDrag();
     if (state.cropMode) exitCropMode(false);
     afterEdit();
     preEdit = snapshot(); // a still-focused slider starts from the restored state
@@ -201,7 +214,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize) return true;
+    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -221,6 +234,47 @@
     if (!c) return rd;
     return { w: Math.max(1, Math.round(rd.w * c.w)), h: Math.max(1, Math.round(rd.h * c.h)) };
   }
+  /* The photo with heal/clone strokes applied. The original canvas is never
+     written to. Each stroke keeps the pixels it replaced, so undo is instant. */
+  var PATCH_LIMIT = 48 * 1024 * 1024;
+  function retouchedSource() {
+    var ops = state.retouch.ops;
+    if (!ops.length) { healed = null; return srcCanvas; }
+    if (!healed || healed.source !== srcCanvas) healed = freshCopy();
+    var keep = 0;
+    while (keep < healed.done.length && keep < ops.length && healed.done[keep].op === ops[keep]) keep++;
+    // strokes to take back whose pixels were not kept: start again from the original
+    if (healed.done.slice(keep).some(function (d) { return !d.before; })) { healed = freshCopy(); keep = 0; }
+    var g = healed.canvas.getContext('2d');
+    while (healed.done.length > keep) {
+      var last = healed.done.pop();
+      g.putImageData(last.before, last.x, last.y);
+      healed.bytes -= last.before.data.length;
+    }
+    for (var i = keep; i < ops.length; i++) {
+      var op = ops[i], b = RT.opBounds(op, srcCanvas.width, srcCanvas.height);
+      var entry = { op: op, before: null, x: b.write.x, y: b.write.y };
+      if (b.write.w > 0 && b.write.h > 0) {
+        entry.before = g.getImageData(b.write.x, b.write.y, b.write.w, b.write.h);
+        var region = g.getImageData(b.read.x, b.read.y, b.read.w, b.read.h);
+        RT.applyOp(region, op, b.read.x, b.read.y);
+        g.putImageData(region, b.read.x, b.read.y);
+        healed.bytes += entry.before.data.length;
+      }
+      healed.done.push(entry);
+      for (var j = 0; healed.bytes > PATCH_LIMIT && j < healed.done.length - 1; j++) {
+        if (healed.done[j].before) { healed.bytes -= healed.done[j].before.data.length; healed.done[j].before = null; }
+      }
+    }
+    return healed.canvas;
+  }
+  function freshCopy() {
+    var c = document.createElement('canvas');
+    c.width = srcCanvas.width; c.height = srcCanvas.height;
+    c.getContext('2d', { willReadFrequently: true }).drawImage(srcCanvas, 0, 0);
+    return { source: srcCanvas, canvas: c, done: [], bytes: 0 };
+  }
+  function opsKey() { return state.retouch.ops.map(function (o) { return o.id; }).join(); }
   function buildGeometryCanvas(opts) {
     opts = opts || {};
     var rot = state.geometry.rotation;
@@ -232,7 +286,8 @@
     tctx.translate(rd.w / 2, rd.h / 2);
     tctx.rotate(rot * Math.PI / 180);
     tctx.scale(state.geometry.flipH ? -1 : 1, state.geometry.flipV ? -1 : 1);
-    tctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+    var source = opts.original ? srcCanvas : retouchedSource();
+    tctx.drawImage(source, -source.width / 2, -source.height / 2);
     tctx.restore();
 
     var crop = (!opts.ignoreCrop && state.geometry.crop) ? state.geometry.crop : null;
@@ -340,11 +395,18 @@
     };
     var geo = workerPendingGeo;
     workerPendingGeo = null;
+    globalCache = { key: geo.renderKey, data: result };
     drawRenderResult(result, geo);
   }
 
+  function transformFor(region, w, h) {
+    return RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, state.cropMode, region, w, h);
+  }
   function drawRenderResult(result, frame) {
-    var composed = R.compose(result, frame.layout, frame.bg, state.resample);
+    var T = transformFor(frame.region, result.width, result.height);
+    lastFrame = { T: T, layout: frame.layout, region: frame.region };
+    var local = RT.applyLocal(result, state.retouch, T, E, maskCache);
+    var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     // edited canvas
     if (editCanvas.width !== composed.width || editCanvas.height !== composed.height) {
       editCanvas.width = composed.width; editCanvas.height = composed.height;
@@ -379,7 +441,8 @@
     var key = geoKey();
     if (analysisCache.key !== key) {
       // fixed analysis size, so preview and export get identical corrections
-      analysisCache = { key: key, data: En.analyze(canvasPixels(buildGeometryCanvas({ maxDim: 640 }))) };
+      // measured on the unretouched photo, so healing a spot never shifts the colours
+      analysisCache = { key: key, data: En.analyze(canvasPixels(buildGeometryCanvas({ maxDim: 640, original: true }))) };
     }
     return analysisCache.data;
   }
@@ -390,7 +453,7 @@
   /* The unedited preview pixels and how they sit in the output frame. */
   function previewFrame() {
     var resizing = !!state.resize && !state.cropMode;
-    var key = [geoKey(), state.cropMode, previewMax(),
+    var key = [geoKey(), opsKey(), state.cropMode, previewMax(),
       resizing ? JSON.stringify(state.resize) + state.resample : ''].join('|');
     if (baseCache.key === key) return baseCache;
     var frame = { key: key, bg: resizing ? state.resize.bg : null, geo: null, original: null };
@@ -398,6 +461,8 @@
       frame.geo = buildGeometryCanvas({ maxDim: previewMax(), ignoreCrop: state.cropMode });
       frame.content = canvasPixels(frame.geo);
       frame.layout = identityLayout(frame.geo.width, frame.geo.height);
+      frame.region = null;
+      if (state.retouch.ops.length) frame.geo = buildGeometryCanvas({ maxDim: previewMax(), ignoreCrop: state.cropMode, original: true });
     } else {
       var lay = outputLayout();
       var k = Math.min(1, previewMax() / Math.max(lay.outW, lay.outH));
@@ -405,7 +470,11 @@
       var size = R.contentSize(view);
       frame.content = R.resample(canvasPixels(buildGeometryCanvas({})), view, size.w, size.h, state.resample);
       frame.layout = view;
-      frame.original = R.compose(frame.content, view, frame.bg, state.resample);
+      frame.region = { sx: view.sx, sy: view.sy, sw: view.sw, sh: view.sh };
+      var plain = state.retouch.ops.length
+        ? R.resample(canvasPixels(buildGeometryCanvas({ original: true })), view, size.w, size.h, state.resample)
+        : frame.content;
+      frame.original = R.compose(plain, view, frame.bg, state.resample);
     }
     baseCache = frame;
     return frame;
@@ -422,6 +491,16 @@
     var srcData = enhCache.data;
     var width = srcData.width, height = srcData.height;
     var smoothKey = enhKey;
+    // local edits are applied on top, so dragging their sliders reuses this render
+    var renderKey = [smoothKey, info.id, JSON.stringify(info.engine), state.strength,
+      JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
+    if (globalCache.key === renderKey) {
+      workerToken++;
+      workerPending = null;
+      $('renderingChip').hidden = true;
+      drawRenderResult(globalCache.data, frame);
+      return;
+    }
 
     // Heavy effects go to the worker when available (UI stays responsive);
     // anything else — and any failure — renders synchronously on the spot.
@@ -434,6 +513,7 @@
         token: token, data: srcData.data, width: width, height: height,
         preset: info.engine, smoothKey: smoothKey
       };
+      frame.renderKey = renderKey;
       workerPendingGeo = frame;
       if (workerBusy) { workerPending = req; return; }
       dispatchWorker(req);
@@ -458,6 +538,7 @@
     }
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
     var result = E.stageAdjust(fxCache.data, params);
+    globalCache = { key: renderKey, data: result };
     drawRenderResult(result, frame);
   }
 
@@ -510,6 +591,7 @@
     $('labelBefore').hidden = !showLabels;
     $('labelAfter').hidden = !(showLabels && (mode === 'side' || mode === 'split'));
     if (mode === 'side') { $('labelBefore').style.left = '10px'; $('labelAfter').style.right = '10px'; }
+    if (retouchUI) retouchUI.draw();
   }
   function setCompareMode(mode) {
     state.compareMode = mode;
@@ -546,11 +628,16 @@
     var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
     return Math.sqrt(dx * dx + dy * dy);
   }
+  function toolOn() { return !!(retouchUI && retouchUI.tool()); }
+  function pointerMid() {
+    var pts = Array.from(stagePointers.values());
+    return { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+  }
   stageScroll.addEventListener('pointerdown', function (e) {
     if (state.cropMode || !state.image) return;
     stagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (stagePointers.size === 2) {
-      pinchState = { dist: pointerDist(), factor: currentFactor() };
+      pinchState = { dist: pointerDist(), factor: currentFactor(), mid: pointerMid() };
       splitDragging = false;
       e.preventDefault();
     }
@@ -566,10 +653,15 @@
         state.zoomFactor = clamp(pinchState.factor * d / pinchState.dist, 0.1, 14);
         layoutStage();
       }
+      // two fingers also move the photo (one finger is busy while a tool is on)
+      var mid = pointerMid();
+      stageScroll.scrollLeft -= mid.x - pinchState.mid.x;
+      stageScroll.scrollTop -= mid.y - pinchState.mid.y;
+      pinchState.mid = mid;
       return;
     }
     // one-finger/mouse pan when zoomed beyond fit (and not split-dragging or in crop)
-    if (stagePointers.size === 1 && !state.cropMode && state.compareMode === 'off' && state.zoomFactor && state.zoomFactor > 1.02) {
+    if (stagePointers.size === 1 && !state.cropMode && !toolOn() && state.compareMode === 'off' && state.zoomFactor && state.zoomFactor > 1.02) {
       stageScroll.scrollLeft -= dx;
       stageScroll.scrollTop -= dy;
     }
@@ -772,6 +864,7 @@
     $('strengthOut').textContent = state.strength + '%';
     updateUndoBtns();
     if (studio) studio.sync();
+    if (retouchUI) retouchUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1103,6 +1196,7 @@
   function enterCropMode(freshAspect) {
     if (!state.image) { toast('Open a photo first.'); return; }
     if (state.compareMode !== 'off') setCompareMode('off');
+    if (retouchUI) retouchUI.done();
     state.cropMode = true;
     if (state.geometry.crop && !freshAspect) cropTemp = clone(state.geometry.crop);
     else fitCropTempToAspect();
@@ -1348,6 +1442,8 @@
     state.fx = blankFx();
     state.enhance = En.defaults();
     state.resize = null;
+    if (retouchUI) retouchUI.done();
+    state.retouch = RT.empty();
     if (clearGeometry) {
       if (state.cropMode) exitCropMode(false);
       state.geometry = blankGeometry();
@@ -1419,6 +1515,9 @@
     state.enhance = En.defaults();
     state.resize = null;
     baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
+    state.retouch = RT.empty();
+    healed = null; lastFrame = null; maskCache = {}; globalCache = { key: null, data: null };
+    if (retouchUI) retouchUI.reset();
     state.zoomFactor = null;
     state.compareMode = 'off';
     state.splitPos = 50;
@@ -1592,7 +1691,10 @@
     content = enhancePixels(content);
     var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx, { large: true });
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
-    var result = R.compose(E.stageAdjust(fxRes, params), lay, state.resize && state.resize.bg, state.resample);
+    var adjusted = E.stageAdjust(fxRes, params);
+    var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
+      { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
+    var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E), lay, state.resize && state.resize.bg, state.resample);
     if (format === 'image/jpeg') flattenOnWhite(result.data); // JPEG has no alpha
     var out = document.createElement('canvas');
     out.width = result.width; out.height = result.height;
@@ -1728,6 +1830,7 @@
     catch (e) { return window.innerWidth <= 1024; }
   }
   function closeSheets() {
+    if (retouchUI) retouchUI.done();
     $('leftPanel').classList.remove('open');
     $('inspector').classList.remove('open');
     document.body.classList.remove('sheet-tall');
@@ -1735,6 +1838,7 @@
     $('btnMobileTune').classList.remove('active');
   }
   function switchPanel(name) {
+    if (name !== 'retouch' && retouchUI) retouchUI.done();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -1773,6 +1877,7 @@
   tuneBtn.addEventListener('click', function () {
     var right = $('inspector');
     if (right.classList.contains('open')) { closeSheets(); return; }
+    if (retouchUI) retouchUI.done();
     closeSheets();
     right.classList.add('open');
     tuneBtn.classList.add('active');
@@ -1845,6 +1950,11 @@
       if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
       if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
+      if (toolOn()) {
+        // Escape drops the stroke in progress first, then leaves the tool
+        if (!retouchUI.cancelDrag()) retouchUI.done();
+        return;
+      }
       closeSheets();
     }
     if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); $('fileInput').click(); return; }
@@ -1880,6 +1990,22 @@
     quality: function () { return parseInt($('qualityRange').value, 10) / 100; },
     updateExport: updateExportDims,
     setExportCap: function (n) { exportCap = n; }
+  });
+
+  /* ---------------- Retouch panel ---------------- */
+  retouchUI = window.PrismRetouchUI.init({
+    state: state, $: $, toast: toast, editCanvas: editCanvas,
+    makeSliderRow: makeSliderRow, syncSliders: syncSliders,
+    pushHistory: pushHistory, recordHistory: recordHistory, snapshot: snapshot,
+    afterEdit: afterEdit, requestRender: requestRender,
+    frame: function () { return state.image && lastFrame; },
+    transformAt: function (w, h) { return transformFor(lastFrame.region, w, h); },
+    sourceSize: function () { return srcCanvas ? { w: srcCanvas.width, h: srcCanvas.height } : { w: 1, h: 1 }; },
+    compareOff: function () { if (state.compareMode !== 'off') setCompareMode('off'); },
+    prepareTool: function () {
+      if (state.cropMode) exitCropMode(true);
+      if (state.compareMode !== 'off') setCompareMode('off');
+    }
   });
 
   /* ---------------- init ---------------- */

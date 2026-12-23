@@ -84,6 +84,10 @@
       <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="15" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/></svg>
       <span>Adjust</span>
     </button>
+    <button class="rail-btn" data-panel="retouch" title="Retouch: heal, clone, selective edits, gradients and blur">
+      <svg viewBox="0 0 24 24"><path d="M4 20c3 0 5-1 5-4a2.5 2.5 0 0 0-5 0c0 1.5-.5 3-1 3.5zM10 13l8.5-9a1.8 1.8 0 0 1 2.6 2.6L12 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Retouch</span>
+    </button>
     <button class="rail-btn" data-panel="crop" title="Crop &amp; rotate">
       <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6 2v14" stroke="currentColor" stroke-width="1.8"/></svg>
       <span>Crop</span>
@@ -248,6 +252,85 @@
       <div id="cropInfo" class="crop-info"></div>
     </section>
 
+    <!-- RETOUCH PANEL (v1.4) -->
+    <section class="panel-view" id="panel-retouch">
+      <div class="panel-head">
+        <h2>Retouch</h2>
+        <button id="rtRemoveAll" class="mini-btn" title="Remove every retouch, selection, gradient and blur">Reset</button>
+      </div>
+      <div class="rt-tools" role="group" aria-label="Retouching tools">
+        <button type="button" class="ghost-btn rt-tool" data-tool="heal" title="Healing brush" aria-pressed="false">Heal</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="clone" title="Clone stamp" aria-pressed="false">Clone</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="select" title="Selective editing brush" aria-pressed="false">Select</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="gradient" title="Linear and radial gradients" aria-pressed="false">Gradient</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="focus" title="Focus and blur effects" aria-pressed="false">Blur</button>
+      </div>
+      <div class="rt-actions" id="rtActions" hidden>
+        <button type="button" class="ghost-btn" id="rtUndo">Undo</button>
+        <button type="button" class="ghost-btn" id="rtRedo">Redo</button>
+        <button type="button" class="ghost-btn" id="rtCancel" title="Discard everything done since you picked this tool">Cancel</button>
+        <button type="button" class="ghost-btn success" id="rtDone" title="Keep the changes and put the tool away">Done</button>
+      </div>
+      <p class="panel-hint" id="rtHint"></p>
+
+      <div id="rtCloneBox" hidden>
+        <button type="button" class="ghost-btn wide primary-ghost" id="rtSetSource">Set source</button>
+        <p class="panel-hint" id="rtSourceState"></p>
+        <label class="check-row"><input type="checkbox" id="rtAligned" checked> Aligned (source follows the brush between strokes)</label>
+      </div>
+
+      <div id="rtFocusBox" hidden>
+        <div class="profile-grid" id="rtFocusTypes"></div>
+        <div id="rtBlurSlider" hidden></div>
+      </div>
+
+      <div id="rtGradientBox" hidden>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn grow primary-ghost" id="rtAddLinear">+ Linear</button>
+          <button type="button" class="ghost-btn grow primary-ghost" id="rtAddRadial">+ Radial</button>
+        </div>
+      </div>
+
+      <div id="rtSelectBox" hidden>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn grow" id="rtNewSelection">New selection</button>
+          <button type="button" class="ghost-btn grow" id="rtClearSelection">Clear selection</button>
+        </div>
+      </div>
+
+      <div id="rtPaintBox" hidden>
+        <div class="btn-row">
+          <button type="button" class="ghost-btn grow" data-paint="add">Paint (add)</button>
+          <button type="button" class="ghost-btn grow" data-paint="erase">Erase</button>
+        </div>
+      </div>
+
+      <div id="rtLayerBox" hidden>
+        <label class="field-label" for="rtLayer">Editing</label>
+        <select id="rtLayer"></select>
+        <div class="btn-row">
+          <label class="check-row"><input type="checkbox" id="rtInvert"> Invert</label>
+          <button type="button" class="ghost-btn danger-hover" id="rtDelete">Delete</button>
+        </div>
+      </div>
+
+      <label class="check-row" id="rtMaskRow" hidden><input type="checkbox" id="rtShowMask" checked> Show affected area</label>
+
+      <details class="rt-group" id="rtBrushBox" open hidden>
+        <summary>Brush</summary>
+        <div id="rtBrushSliders"></div>
+        <p class="panel-hint" id="rtBrushPx"></p>
+      </details>
+      <details class="rt-group" id="rtShapeBox" open hidden>
+        <summary>Position &amp; shape</summary>
+        <div id="rtShapeSliders"></div>
+      </details>
+      <details class="rt-group" id="rtAdjBox" open hidden>
+        <summary>Adjust this area</summary>
+        <div id="rtAdjSliders"></div>
+      </details>
+    </section>
+
     <!-- EFFECTS PANEL -->
     <section class="panel-view" id="panel-effects">
       <div class="panel-head">
@@ -305,6 +388,7 @@
           <div id="splitHandle" hidden><span class="split-knob">‹›</span></div>
           <span class="cmp-label before" id="labelBefore" hidden>Before</span>
           <span class="cmp-label after" id="labelAfter" hidden>After</span>
+          <canvas id="toolOverlay" hidden aria-hidden="true"></canvas>
           <div id="cropOverlay" hidden>
             <div class="crop-dim crop-dim-t"></div><div class="crop-dim crop-dim-b"></div>
             <div class="crop-dim crop-dim-l"></div><div class="crop-dim crop-dim-r"></div>
@@ -316,6 +400,7 @@
           </div>
         </div>
       </div>
+      <div id="toolChip" role="status" hidden></div>
       <div id="renderingChip" hidden><span class="spinner"></span> Rendering…</div>
     </div>
 
@@ -420,6 +505,10 @@
   <button class="mnav-btn" data-panel="adjustments" title="Adjustments">
     <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="15" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/></svg>
     <span>Adjust</span>
+  </button>
+  <button class="mnav-btn" data-panel="retouch" title="Retouch">
+    <svg viewBox="0 0 24 24"><path d="M4 20c3 0 5-1 5-4a2.5 2.5 0 0 0-5 0c0 1.5-.5 3-1 3.5zM10 13l8.5-9a1.8 1.8 0 0 1 2.6 2.6L12 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Retouch</span>
   </button>
   <button class="mnav-btn" data-panel="crop" title="Crop &amp; rotate">
     <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -558,6 +647,8 @@
 <script src="js/enhance.js"></script>
 <script src="js/resize.js"></script>
 <script src="js/studio.js"></script>
+<script src="js/retouch.js"></script>
+<script src="js/retouch-ui.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
