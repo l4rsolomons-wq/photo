@@ -12,6 +12,7 @@
   var En = window.PhotoEnhance;
   var R = window.PhotoResize;
   var RT = window.PhotoRetouch;
+  var PC = window.PhotoCreative;
   var PREVIEW_MAX = 1600;
   // Adaptive preview resolution: phones render at a smaller working size so
   // sliders stay fluid; export always renders at full resolution.
@@ -43,7 +44,8 @@
     enhance: En.defaults(),     // photo corrections, applied before the preset
     resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
     resample: 'high',          // fast | balanced | high (preference, not history)
-    retouch: RT.empty(),       // heal/clone strokes, selections, gradients, focus blur
+    retouch: RT.empty(),
+    creative: { layers: [], collage: null },       // heal/clone strokes, selections, gradients, focus blur
     compareMode: 'off',        // off | split | side
     splitPos: 50,
     holdOriginal: false,
@@ -61,6 +63,13 @@
   var baseCache = { key: null }, enhCache = { key: null }, analysisCache = { key: null };
   var studio = null;          // Enhance / Resize / Export panels (js/studio.js)
   var retouchUI = null;       // Retouch panel and overlay (js/retouch-ui.js)
+  var creativeUI = null;      // Creative Studio panel and overlay (js/creative-ui.js)
+  var basePhoto = null;       // finished photo pixels, before frame / text / stickers
+  var basePlain = null;       // the same framing without edits (compare "before")
+  var placement = null;       // where the photo sits inside the finished picture
+  var lastBaseKey = null, pendingBaseKey = null;
+  var photoDoc = null;        // the photo behind an active collage
+  var collageSig = null, collageSeq = 0;
   var healed = null;          // full-size copy with heal/clone applied (only when used)
   var lastFrame = null;       // how the preview maps back to the photo
   var globalCache = { key: null, data: null };  // render before local edits
@@ -124,8 +133,30 @@
       manual: clone(state.manual), fx: clone(state.fx),
       geometry: clone(state.geometry),
       enhance: clone(state.enhance), resize: clone(state.resize),
-      retouch: RT.copy(state.retouch)
+      retouch: RT.copy(state.retouch),
+      creative: copyCreative(state.creative)
     };
+  }
+  function copyObject(o) { var out = {}; for (var k in o) out[k] = o[k]; return out; }
+  function copyCreative(c) {
+    var col = null;
+    if (c.collage) {
+      col = copyObject(c.collage);           // .ret (the earlier photo state) is never changed
+      col.cells = c.collage.cells.map(copyObject);
+    }
+    return {
+      layers: c.layers.map(function (l) {
+        var out = copyObject(l);
+        if (l.frame) out.frame = copyObject(l.frame);
+        return out;
+      }),
+      collage: col
+    };
+  }
+  function emptyCreative() { return { layers: [], collage: null }; }
+  /* one undo step, only if something really changed */
+  function commitIfChanged(before) {
+    if (before && !sameSnap(before, snapshot())) recordHistory(before);
   }
   function sameSnap(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function pushHistory() {
@@ -150,12 +181,15 @@
     state.enhance = clone(s.enhance);
     state.resize = clone(s.resize);
     state.retouch = RT.copy(s.retouch);
+    state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
+    syncSource();
     if (state.cropMode) exitCropMode(false);
     afterEdit();
     preEdit = snapshot(); // a still-focused slider starts from the restored state
   }
   function undo() {
+    if (creativeUI) creativeUI.flush();
     if (!past.length) return;
     future.push(snapshot());
     applySnapshot(past.pop());
@@ -163,6 +197,7 @@
     toast('Undone');
   }
   function redo() {
+    if (creativeUI) creativeUI.flush();
     if (!future.length) return;
     past.push(snapshot());
     applySnapshot(future.pop());
@@ -211,6 +246,9 @@
     return { engine: p, name: p.name, cat: PP.categoryName(p.category), desc: p.desc, id: p.id };
   }
   function isEdited() {
+    return !!state.image && (state.creative.layers.length > 0 || isPhotoEdited());
+  }
+  function isPhotoEdited() {
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
@@ -407,23 +445,155 @@
     lastFrame = { T: T, layout: frame.layout, region: frame.region };
     var local = RT.applyLocal(result, state.retouch, T, E, maskCache);
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
-    // edited canvas
-    if (editCanvas.width !== composed.width || editCanvas.height !== composed.height) {
-      editCanvas.width = composed.width; editCanvas.height = composed.height;
-    }
-    editCanvas.getContext('2d').putImageData(new ImageData(composed.data, composed.width, composed.height), 0, 0);
-    // original (before) canvas — same framing, no edits
-    if (origCanvas.width !== composed.width || origCanvas.height !== composed.height) {
-      origCanvas.width = composed.width; origCanvas.height = composed.height;
-    }
-    if (frame.geo) origCanvas.getContext('2d').drawImage(frame.geo, 0, 0);
-    else origCanvas.getContext('2d').putImageData(new ImageData(frame.original.data, frame.original.width, frame.original.height), 0, 0);
-    lastRender = { w: composed.width, h: composed.height };
-    layoutStage();
+    basePhoto = putCanvas(basePhoto, composed);
+    if (frame.geo) {
+      if (!basePlain) basePlain = document.createElement('canvas');
+      if (basePlain.width !== composed.width || basePlain.height !== composed.height) {
+        basePlain.width = composed.width; basePlain.height = composed.height;
+      }
+      basePlain.getContext('2d').drawImage(frame.geo, 0, 0);
+    } else basePlain = putCanvas(basePlain, frame.original);
+    lastBaseKey = frame.photoKey;
+    pendingBaseKey = null;
     drawHistogram(composed);
+    paint();
+  }
+  function putCanvas(canvas, img) {
+    if (!canvas) canvas = document.createElement('canvas');
+    if (canvas.width !== img.width || canvas.height !== img.height) { canvas.width = img.width; canvas.height = img.height; }
+    canvas.getContext('2d').putImageData(new ImageData(img.data, img.width, img.height), 0, 0);
+    return canvas;
+  }
+  /* Put the finished picture on screen: photo, then frame, text and stickers.
+     Cheap: editing those never re-runs the photo pipeline. */
+  function paint() {
+    if (!basePhoto) return;
+    var pw = basePhoto.width, ph = basePhoto.height;
+    var creative = state.creative;
+    var visible = !state.cropMode && creative.layers.some(function (l) { return l.visible; });
+    var frameLayer = visible ? PC.visibleFrame(creative) : null;
+    var frame = frameLayer && frameLayer.frame;
+    var G = layoutFrame(pw, ph, frame);
+    var W = Math.round(G.W), H = Math.round(G.H);
+    var resized = editCanvas.width !== W || editCanvas.height !== H || !lastRender;
+    if (resized) { editCanvas.width = W; editCanvas.height = H; origCanvas.width = W; origCanvas.height = H; }
+    if (origCanvas.width !== W || origCanvas.height !== H) { origCanvas.width = W; origCanvas.height = H; }
+    var g = editCanvas.getContext('2d'), o = origCanvas.getContext('2d');
+    var dragging = !resized && !!creativeUI && creativeUI.dragging();
+    g.clearRect(0, 0, W, H);
+    if (visible) PC.compose(g, G, creative, basePhoto, pw, ph, creativeUI && creativeUI.cache);
+    else g.drawImage(basePhoto, 0, 0);       // nothing added: the pipeline output untouched
+    var cover = frame ? PC.coverRect(pw, ph, G.w, G.h) : { sx: 0, sy: 0, k: 1 };
+    placement = { W: W, H: H, x: G.x, y: G.y, k: cover.k, sx: cover.sx, sy: cover.sy };
+    lastRender = { w: W, h: H };
+    if (dragging) return;          // the rest cannot change mid-drag; redrawn on release
+    o.clearRect(0, 0, W, H);
+    if (frame) {                             // "before" view: same frame space, plain photo
+      o.fillStyle = frame.bg; o.fillRect(0, 0, W, H);
+      drawPhotoIn(o, G, basePlain);
+    } else o.drawImage(basePlain, 0, 0);
+    if (resized) layoutStage(); else updateCompareUI();
     updateStatusUI();
     if (state.cropMode) positionCropBox();
     if (studio) studio.afterRender();
+    if (creativeUI) creativeUI.draw();
+  }
+  /* A chosen resize size is exact, so the frame then fits inside it. */
+  function layoutFrame(pw, ph, frame) {
+    return PC.frameLayout(pw, ph, frame && state.resize ? Object.assign({}, frame, { keepSize: true }) : frame);
+  }
+  function drawPhotoIn(ctx, G, photo) {
+    var c = PC.coverRect(photo.width, photo.height, G.w, G.h);
+    ctx.drawImage(photo, c.sx, c.sy, c.sw, c.sh, G.x, G.y, G.w, G.h);
+  }
+  /* composition pixels <-> photo pixels (before crop / rotate) */
+  function toSource(x, y) {
+    if (!lastFrame || !placement) return null;
+    var L = lastFrame.layout, T = lastFrame.T;
+    var px = (x - placement.x) / placement.k + placement.sx, py = (y - placement.y) / placement.k + placement.sy;
+    return T.toSource((px - L.dx) * T.w / L.dw, (py - L.dy) * T.h / L.dh);
+  }
+  function fromSource(x, y) {
+    if (!lastFrame || !placement) return null;
+    var L = lastFrame.layout, T = lastFrame.T, p = T.toContent(x, y);
+    return [(L.dx + p[0] * L.dw / T.w - placement.sx) * placement.k + placement.x,
+      (L.dy + p[1] * L.dh / T.h - placement.sy) * placement.k + placement.y];
+  }
+
+  /* ---------------- collage as the photo ---------------- */
+  /* A collage is drawn into the source canvas, so presets, adjustments,
+     retouching and export all work on it exactly as on a photo. */
+  function syncSource() {
+    var col = state.creative.collage;
+    if (col) {
+      var sig = JSON.stringify(col, function (k, v) { return k === 'ret' ? undefined : v; });
+      if (sig === collageSig && state.image && state.image.isCollage) return;
+      var size = PC.collageSize(col);
+      var c = document.createElement('canvas');
+      c.width = size.w; c.height = size.h;
+      PC.drawCollage(c.getContext('2d'), col, size.w, size.h, creativeUI.getImage);
+      srcCanvas = c;
+      collageSig = sig;
+      maskCache = {};
+      state.image = { name: 'Collage', size: null, w: size.w, h: size.h, id: 'collage' + (++collageSeq), isSample: false, isCollage: true };
+      showImageInfo(state.image);
+    } else if (state.image && state.image.isCollage && photoDoc) {
+      srcCanvas = photoDoc.canvas;
+      state.image = photoDoc.meta;
+      collageSig = null;
+      showImageInfo(state.image);
+    }
+  }
+  /* quick redraw while a collage photo is being dragged */
+  function collagePreview() {
+    var plain = !isPhotoEdited() && !state.geometry.crop && !state.geometry.rotation && !state.geometry.flipH && !state.geometry.flipV && !state.resize;
+    if (!plain || !basePhoto) { requestRender(); return; }
+    var g = basePhoto.getContext('2d');
+    var size = PC.collageSize(state.creative.collage);
+    g.save();
+    g.scale(basePhoto.width / size.w, basePhoto.height / size.h);
+    PC.drawCollage(g, state.creative.collage, size.w, size.h, creativeUI.getImage);
+    g.restore();
+    lastBaseKey = null;          // the full render replaces this preview on release
+    paint();
+  }
+  function enterCollage(collage) {
+    var before = state.image ? snapshot() : null;
+    if (retouchUI) retouchUI.done();
+    if (state.cropMode) exitCropMode(false);
+    if (state.image && !state.image.isCollage) photoDoc = { canvas: srcCanvas, meta: state.image };
+    if (!before) photoDoc = null;
+    collage.ret = before;
+    state.presetId = 'none'; state.strength = 100;
+    state.manual = E.defaultParams(); state.fx = blankFx();
+    state.geometry = blankGeometry(); state.enhance = En.defaults(); state.resize = null;
+    state.retouch = RT.empty();
+    state.creative = { layers: [], collage: collage };
+    collageSig = null;
+    healed = null; maskCache = {}; state.zoomFactor = null;
+    syncSource();
+    showStage();
+    if (before) recordHistory(before); else { past = []; future = []; updateUndoBtns(); }
+    buildFilterList();
+    afterEdit();
+    updateCropInfo();
+    generateThumbs();
+    renderNow();
+  }
+  function closeCollage() {
+    var col = state.creative.collage;
+    if (!col || !col.ret) return false;
+    var before = snapshot();
+    applySnapshot(col.ret);
+    recordHistory(before);
+    generateThumbs();
+    return true;
+  }
+  /* The photo with its edits (no frame, text or stickers), at most max px. */
+  function renderPhoto(max) {
+    var lay = outputLayout();
+    var k = Math.min(1, max / Math.max(lay.outW, lay.outH));
+    return renderPhotoCanvas({ w: Math.round(lay.outW * k), h: Math.round(lay.outH * k) });
   }
 
   /* ---------------- resize framing + enhancement stage ---------------- */
@@ -482,6 +652,7 @@
 
   function renderNow() {
     if (!state.image) return;
+    syncSource();
     var info = activeInfo();
     var strength01 = state.strength / 100;
     var frame = previewFrame();
@@ -494,6 +665,19 @@
     // local edits are applied on top, so dragging their sliders reuses this render
     var renderKey = [smoothKey, info.id, JSON.stringify(info.engine), state.strength,
       JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
+    var photoKey = renderKey + JSON.stringify([state.retouch.layers, state.retouch.focus]) + state.resample;
+    if (photoKey === lastBaseKey) {
+      // only text, stickers or the frame changed
+      workerToken++;
+      workerPending = null;
+      pendingBaseKey = null;
+      $('renderingChip').hidden = true;
+      paint();
+      return;
+    }
+    if (photoKey === pendingBaseKey) return;     // already being rendered off-thread
+    frame.photoKey = photoKey;
+    pendingBaseKey = null;
     if (globalCache.key === renderKey) {
       workerToken++;
       workerPending = null;
@@ -515,6 +699,7 @@
       };
       frame.renderKey = renderKey;
       workerPendingGeo = frame;
+      pendingBaseKey = photoKey;
       if (workerBusy) { workerPending = req; return; }
       dispatchWorker(req);
       return;
@@ -592,6 +777,7 @@
     $('labelAfter').hidden = !(showLabels && (mode === 'side' || mode === 'split'));
     if (mode === 'side') { $('labelBefore').style.left = '10px'; $('labelAfter').style.right = '10px'; }
     if (retouchUI) retouchUI.draw();
+    if (creativeUI) creativeUI.draw();
   }
   function setCompareMode(mode) {
     state.compareMode = mode;
@@ -637,6 +823,7 @@
     if (state.cropMode || !state.image) return;
     stagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (stagePointers.size === 2) {
+      if (creativeUI) creativeUI.cancelDrag();
       pinchState = { dist: pointerDist(), factor: currentFactor(), mid: pointerMid() };
       splitDragging = false;
       e.preventDefault();
@@ -661,7 +848,7 @@
       return;
     }
     // one-finger/mouse pan when zoomed beyond fit (and not split-dragging or in crop)
-    if (stagePointers.size === 1 && !state.cropMode && !toolOn() && state.compareMode === 'off' && state.zoomFactor && state.zoomFactor > 1.02) {
+    if (stagePointers.size === 1 && !state.cropMode && !toolOn() && !(creativeUI && creativeUI.dragging()) && state.compareMode === 'off' && state.zoomFactor && state.zoomFactor > 1.02) {
       stageScroll.scrollLeft -= dx;
       stageScroll.scrollTop -= dy;
     }
@@ -750,9 +937,9 @@
     $('statusText').textContent = !state.image ? 'No image' : (edited ? 'Modified — original preserved' : 'Original');
     if (lastRender) $('dimsText').textContent = lastRender.w + ' × ' + lastRender.h + (Math.max(lastRender.w, lastRender.h) >= previewMax() ? ' preview' : '');
     $('infoWorkDims').textContent = lastRender ? lastRender.w + ' × ' + lastRender.h : '—';
-    if (state.image && state.resize) {
-      var out = outputLayout();
-      $('dimsText').textContent = 'Output ' + out.outW + ' × ' + out.outH;
+    if (state.image && (state.resize || PC.visibleFrame(state.creative))) {
+      var out = computeExportDimsUncapped();
+      $('dimsText').textContent = 'Output ' + out.w + ' × ' + out.h;
     }
     $('infoEdits').textContent = edited ? 'Applied (undo available)' : 'None';
   }
@@ -865,6 +1052,7 @@
     updateUndoBtns();
     if (studio) studio.sync();
     if (retouchUI) retouchUI.sync();
+    if (creativeUI) creativeUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1444,6 +1632,8 @@
     state.resize = null;
     if (retouchUI) retouchUI.done();
     state.retouch = RT.empty();
+    state.creative.layers = [];
+    if (creativeUI) creativeUI.select(null);
     if (clearGeometry) {
       if (state.cropMode) exitCropMode(false);
       state.geometry = blankGeometry();
@@ -1504,6 +1694,20 @@
   });
 
   /* ---------------- image loading ---------------- */
+  function showImageInfo(meta) {
+    $('infoFile').textContent = meta.name;
+    $('infoOrigDims').textContent = meta.w + ' × ' + meta.h;
+    $('infoFileSize').textContent = meta.size ? fmtBytes(meta.size) : (meta.isCollage ? 'Collage' : fmtBytes(meta.size));
+    var short = meta.name.length > 26 ? meta.name.slice(0, 24) + '…' : meta.name;
+    $('fileText').textContent = short;
+  }
+  function showStage() {
+    $('emptyState').hidden = true;
+    $('stageWrap').hidden = false;
+    $('btnExport').disabled = false;
+    $('btnReset').disabled = false;
+    $('btnHoldCompare').disabled = false;
+  }
   function finalizeLoad(meta) {
     state.image = meta;
     // fresh edit session for the new photo
@@ -1516,6 +1720,9 @@
     state.resize = null;
     baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
     state.retouch = RT.empty();
+    state.creative = emptyCreative();
+    photoDoc = null; collageSig = null; lastBaseKey = null; pendingBaseKey = null;
+    if (creativeUI) creativeUI.reset();
     healed = null; lastFrame = null; maskCache = {}; globalCache = { key: null, data: null };
     if (retouchUI) retouchUI.reset();
     state.zoomFactor = null;
@@ -1527,17 +1734,8 @@
     smoothCache = {};
     document.querySelectorAll('.seg-btn[data-compare]').forEach(function (b) { b.classList.toggle('active', b.dataset.compare === 'off'); });
 
-    $('emptyState').hidden = true;
-    $('stageWrap').hidden = false;
-    $('btnExport').disabled = false;
-    $('btnReset').disabled = false;
-    $('btnHoldCompare').disabled = false;
-
-    $('infoFile').textContent = meta.name;
-    $('infoOrigDims').textContent = meta.w + ' × ' + meta.h;
-    $('infoFileSize').textContent = fmtBytes(meta.size);
-    var short = meta.name.length > 26 ? meta.name.slice(0, 24) + '…' : meta.name;
-    $('fileText').textContent = short;
+    showStage();
+    showImageInfo(meta);
 
     syncSliders();
     buildFilterList();
@@ -1555,10 +1753,37 @@
     c.getContext('2d').drawImage(source, 0, 0, w, h);
     return c;
   }
+  function isImageFile(file) {
+    return (file.type && file.type.indexOf('image/') === 0) || /\.(jpe?g|png|webp|bmp)$/i.test(file.name);
+  }
+  /* A file as a canvas no larger than max px (used for collage cells). */
+  async function loadImage(file, max) {
+    if (!isImageFile(file)) throw new Error('not an image');
+    var source, url = null;
+    try {
+      source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch (e) {
+      url = URL.createObjectURL(file);
+      source = new Image();
+      source.src = url;
+      await source.decode();
+    }
+    var w = source.width || source.naturalWidth, h = source.height || source.naturalHeight;
+    var k = Math.min(1, max / Math.max(w, h));
+    var c = canvasFromBitmapSource(source, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+    if (source.close) source.close();
+    if (url) URL.revokeObjectURL(url);
+    return c;
+  }
+  /* opening another photo replaces the session: ask if creative work would go */
+  function mayReplace() {
+    if (!state.creative.layers.length && !state.creative.collage) return true;
+    return window.confirm('Open a new photo?\n\nThe current text, stickers, frame and collage will be discarded.');
+  }
   async function loadFromFile(file) {
     if (!file) return;
-    var isImage = (file.type && file.type.indexOf('image/') === 0) || /\.(jpe?g|png|webp|bmp)$/i.test(file.name);
-    if (!isImage) { toast('Please choose an image file (JPEG, PNG, WebP or BMP).'); return; }
+    if (!isImageFile(file)) { toast('Please choose an image file (JPEG, PNG, WebP or BMP).'); return; }
+    if (!mayReplace()) return;
     showBusy('Loading image…');
     try {
       var bmp = null;
@@ -1593,6 +1818,7 @@
     }
   }
   function loadSample() {
+    if (!mayReplace()) return;
     srcCanvas = window.PhotoSample.makeSampleCanvas(1600, 1067);
     finalizeLoad({
       name: 'Sample — Mountain Lake.jpg', size: null,
@@ -1630,7 +1856,10 @@
     document.body.classList.remove('dragging');
     var card = $('dropCard'); if (card) card.classList.remove('dragging');
     var files = e.dataTransfer && e.dataTransfer.files;
-    if (files && files[0]) loadFromFile(files[0]);
+    if (files && files[0]) {
+      if (state.creative.collage) creativeUI.addFiles(files);
+      else loadFromFile(files[0]);
+    }
   });
   window.addEventListener('paste', function (e) {
     var items = e.clipboardData && e.clipboardData.items;
@@ -1638,7 +1867,11 @@
     for (var i = 0; i < items.length; i++) {
       if (items[i].type.indexOf('image/') === 0) {
         var f = items[i].getAsFile();
-        if (f) { loadFromFile(f); break; }
+        if (f) {
+          if (state.creative.collage) creativeUI.addFiles([f]);
+          else loadFromFile(f);
+          break;
+        }
       }
     }
   });
@@ -1647,13 +1880,19 @@
   var exportFormat = 'image/jpeg';
   function exportBaseName() {
     if (!state.image) return 'edited-photo';
+    if (state.image.isCollage) return 'collage';
     var n = state.image.isSample ? 'sample-mountain-lake' : sanitiseName(state.image.name);
     return n;
   }
   var exportCap = 0; // longest-side limit set by an export preset (0 = none)
-  function computeExportDims() {
+  function computeExportDimsUncapped() {
     var lay = outputLayout();
-    var base = { w: lay.outW, h: lay.outH };
+    var framed = PC.visibleFrame(state.creative);
+    var G = layoutFrame(lay.outW, lay.outH, framed && framed.frame);
+    return { w: Math.round(G.W), h: Math.round(G.H) };
+  }
+  function computeExportDims() {
+    var base = computeExportDimsUncapped();
     var sel = document.querySelector('input[name="outsize"]:checked');
     var mode = sel ? sel.value : 'orig';
     var out = base;
@@ -1681,6 +1920,36 @@
   }
   /* Full-resolution render of the current edit at w×h, as a canvas. */
   function renderExportCanvas(dims, format) {
+    var creative = state.creative;
+    var framed = PC.visibleFrame(creative), frame = framed && framed.frame;
+    var lay0 = outputLayout();
+    var full = layoutFrame(lay0.outW, lay0.outH, frame);
+    var k = dims.w / Math.round(full.W);
+    var composed = creative.layers.some(function (l) { return l.visible; });
+    var photo = renderPhotoCanvas(composed && frame && full.W > lay0.outW
+      ? { w: Math.max(1, Math.round(lay0.outW * k)), h: Math.max(1, Math.round(lay0.outH * k)) }
+      : dims);
+    var out = photo;
+    if (composed) {
+      out = document.createElement('canvas');
+      out.width = dims.w; out.height = dims.h;
+      var G = layoutFrame(photo.width, photo.height, frame);
+      var g = out.getContext('2d');
+      g.save();
+      g.scale(dims.w / G.W, dims.h / G.H);
+      PC.compose(g, G, creative, photo, photo.width, photo.height);
+      g.restore();
+    }
+    if (format === 'image/jpeg') {            // JPEG has no alpha
+      var j = out.getContext('2d');
+      j.globalCompositeOperation = 'destination-over';
+      j.fillStyle = '#ffffff';
+      j.fillRect(0, 0, out.width, out.height);
+      j.globalCompositeOperation = 'source-over';
+    }
+    return out;
+  }
+  function renderPhotoCanvas(dims) {
     var info = activeInfo();
     var strength01 = state.strength / 100;
     var lay = R.scaleLayout(outputLayout(), dims.w, dims.h);
@@ -1695,19 +1964,7 @@
     var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
       { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
     var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E), lay, state.resize && state.resize.bg, state.resample);
-    if (format === 'image/jpeg') flattenOnWhite(result.data); // JPEG has no alpha
-    var out = document.createElement('canvas');
-    out.width = result.width; out.height = result.height;
-    out.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
-    return out;
-  }
-  function flattenOnWhite(d) {
-    for (var i = 0; i < d.length; i += 4) {
-      var a = d[i + 3];
-      if (a === 255) continue;
-      for (var c = 0; c < 3; c++) d[i + c] = (d[i + c] * a + 255 * (255 - a)) / 255;
-      d[i + 3] = 255;
-    }
+    return putCanvas(null, result);
   }
   function openExport() {
     if (!state.image) { toast('Open a photo first.'); return; }
@@ -1831,6 +2088,7 @@
   }
   function closeSheets() {
     if (retouchUI) retouchUI.done();
+    if (creativeUI) creativeUI.setActive(false);
     $('leftPanel').classList.remove('open');
     $('inspector').classList.remove('open');
     document.body.classList.remove('sheet-tall');
@@ -1839,6 +2097,7 @@
   }
   function switchPanel(name) {
     if (name !== 'retouch' && retouchUI) retouchUI.done();
+    if (name !== 'studio' && creativeUI) creativeUI.setActive(false);
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -1851,6 +2110,7 @@
       $('inspector').classList.remove('open');
       $('btnMobileTune').classList.remove('active');
     }
+    if (name === 'studio' && creativeUI) creativeUI.setActive(true);
   }
   document.querySelectorAll('.rail-btn[data-panel]').forEach(function (b) {
     b.addEventListener('click', function () { switchPanel(b.dataset.panel); });
@@ -1950,6 +2210,7 @@
       if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
       if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
+      if (creativeUI && creativeUI.key(e)) return;
       if (toolOn()) {
         // Escape drops the stroke in progress first, then leaves the tool
         if (!retouchUI.cancelDrag()) retouchUI.done();
@@ -1959,6 +2220,9 @@
     }
     if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); $('fileInput').click(); return; }
     if (mod && (e.key === 's' || e.key === 'S')) { e.preventDefault(); openExport(); return; }
+    // text fields keep the browser's own undo
+    var textField = tag === 'TEXTAREA' || (tag === 'INPUT' && e.target.type === 'text');
+    if (mod && textField && /^[zy]$/i.test(e.key)) return;
     if (mod && (e.key === 'z' || e.key === 'Z')) {
       e.preventDefault();
       if (e.shiftKey) redo(); else undo();
@@ -1966,6 +2230,7 @@
     }
     if (mod && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
     if (typing) return;
+    if (e.key !== 'Escape' && creativeUI && creativeUI.key(e)) return;
     if (e.code === 'Space' && tag !== 'BUTTON') {
       e.preventDefault();
       if (!spaceHeld) { spaceHeld = true; setHold(true); }
@@ -1999,10 +2264,28 @@
     pushHistory: pushHistory, recordHistory: recordHistory, snapshot: snapshot,
     afterEdit: afterEdit, requestRender: requestRender,
     frame: function () { return state.image && lastFrame; },
+    placement: function () { return placement; },
     transformAt: function (w, h) { return transformFor(lastFrame.region, w, h); },
     sourceSize: function () { return srcCanvas ? { w: srcCanvas.width, h: srcCanvas.height } : { w: 1, h: 1 }; },
     compareOff: function () { if (state.compareMode !== 'off') setCompareMode('off'); },
     prepareTool: function () {
+      if (state.cropMode) exitCropMode(true);
+      if (state.compareMode !== 'off') setCompareMode('off');
+    }
+  });
+
+  /* ---------------- Creative Studio ---------------- */
+  creativeUI = window.PrismCreativeUI.init({
+    state: state, $: $, toast: toast, editCanvas: editCanvas,
+    makeSliderRow: makeSliderRow, syncSliders: syncSliders, snapshot: snapshot,
+    commitIfChanged: commitIfChanged, requestRender: requestRender,
+    restore: function (s) { applySnapshot(s); },
+    allSnapshots: function () { return past.concat(future); },
+    toSource: toSource, fromSource: fromSource,
+    sourceSize: function () { return srcCanvas ? { w: srcCanvas.width, h: srcCanvas.height } : { w: 1, h: 1 }; },
+    renderPhoto: renderPhoto, loadImage: loadImage, enterCollage: enterCollage, closeCollage: closeCollage,
+    collagePreview: collagePreview, showBusy: showBusy, hideBusy: hideBusy,
+    prepare: function () {
       if (state.cropMode) exitCropMode(true);
       if (state.compareMode !== 'off') setCompareMode('off');
     }

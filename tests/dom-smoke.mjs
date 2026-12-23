@@ -23,6 +23,7 @@ const dom = await JSDOM.fromFile(path.join(ROOT, 'index.html'), {
   resources: 'usable',
   pretendToBeVisual: true,
   beforeParse(window) {
+    window.Path2D = class Path2D {};   // jsdom has none; stickers use it
     // --- ImageData ---
     window.ImageData = class ImageData {
       constructor(data, w, h) {
@@ -36,7 +37,7 @@ const dom = await JSDOM.fromFile(path.join(ROOT, 'index.html'), {
       constructor(canvas) { this.canvas = canvas; }
       save() {} restore() {} translate() {} rotate() {} scale() {}
       setTransform() {} resetTransform() {} setLineDash() {}
-      drawImage() {}
+      drawImage(src) { if (arguments.length === 3 && src && src._putImage) this.canvas._putImage = src._putImage; }
       fillRect() {} clearRect() {} strokeRect() {}
       beginPath() {} moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {}
       closePath() {} fill() {} stroke() {} arc() {} ellipse() {} rect() {} clip() {}
@@ -236,7 +237,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (11 buttons)', document.querySelectorAll('.mnav-btn').length === 11, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (12 buttons)', document.querySelectorAll('.mnav-btn').length === 12, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -372,7 +373,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const plain = pixels();
 
   const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
-  check('rail has the v1.3 sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Create,Crop,Resize,Effects,Export,Filters,Mine', order.join());
   document.querySelector('.rail-btn[data-panel="enhance"]').click();
   check('enhance panel opens', $('panel-enhance').classList.contains('active'));
   check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
@@ -537,6 +538,36 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('gradients can be added and chosen', $('rtLayer').options.length >= 2);
   $('rtCancel').click(); await sleep(200);
   check('cancel puts the tool away', $('toolOverlay').hidden);
+}
+
+// --- v1.5 Creative Studio ---
+{
+  const $ = id => document.getElementById(id);
+  const all = sel => [...document.querySelectorAll(sel)];
+  const rows = () => all('#csLayerList .cs-layer:not(.base)').length;
+  $('btnReset').click(); await sleep(300);
+  document.querySelector('.rail-btn[data-panel="studio"]').click(); await sleep(200);
+  check('creative panel opens', $('panel-studio').classList.contains('active'));
+  check('five creative tools', all('.cs-tab').map(b => b.textContent).join() === 'Text,Stickers,Frames,Collage,Layers');
+  check('pickers built', all('#csStyles button').length === 8 && all('#csCats button').length === 8 && all('.cs-sticker').length > 20 && all('.cs-layout').length >= 12);
+  $('csAddText').click(); await sleep(200);
+  check('text layer added', rows() === 1 && !$('csTextEdit').hidden);
+  all('.cs-sticker')[0].click(); await sleep(200);
+  check('sticker layer added', rows() === 2 && !$('csStickerEdit').hidden);
+  $('csDup').click(); await sleep(200);
+  check('duplicate', rows() === 3);
+  $('csDel').click(); await sleep(200);
+  check('delete', rows() === 2);
+  $('btnUndo').click(); await sleep(200);
+  check('undo restores the layer', rows() === 3);
+  $('btnRedo').click(); await sleep(200);
+  check('redo', rows() === 2);
+  document.querySelector('[data-frame="polaroid"]').click(); await sleep(200);
+  check('frame is a layer', rows() === 3 && !$('csFrameEdit').hidden);
+  document.querySelector('.rail-btn[data-panel="adjustments"]').click(); await sleep(200);
+  check('leaving the tool hides handles, keeps layers', $('creativeOverlay').hidden && rows() === 3);
+  $('btnReset').click(); await sleep(300);
+  check('reset removes creative layers', rows() === 0);
 }
 
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));

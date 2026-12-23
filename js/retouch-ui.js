@@ -68,21 +68,25 @@
 
     /* ---------------- coordinates ---------------- */
     function frame() { return app.frame(); }
+    /* where the photo sits in the picture (a frame may surround it) */
+    function photoBox() { return app.placement(); }
+    function cssScale() { return overlay.clientWidth / photoBox().W; }
     /* original-photo point -> CSS pixels inside the overlay */
     function toView(x, y) {
       var f = frame(), L = f.layout, p = f.T.toContent(x, y);
-      var k = overlay.clientWidth / L.outW;
-      return [(L.dx + p[0] * L.dw / f.T.w) * k, (L.dy + p[1] * L.dh / f.T.h) * k];
+      var k = cssScale(), P = photoBox();
+      return [((L.dx + p[0] * L.dw / f.T.w - P.sx) * P.k + P.x) * k, ((L.dy + p[1] * L.dh / f.T.h - P.sy) * P.k + P.y) * k];
     }
     /* screen (client) point -> original-photo point */
     function toPhoto(clientX, clientY) {
       var f = frame(), L = f.layout, r = overlay.getBoundingClientRect();
-      var k = L.outW / (r.width || 1);
-      return f.T.toSource(((clientX - r.left) * k - L.dx) * f.T.w / L.dw, ((clientY - r.top) * k - L.dy) * f.T.h / L.dh);
+      var P = photoBox(), k = P.W / (r.width || 1);
+      var x = ((clientX - r.left) * k - P.x) / P.k + P.sx, y = ((clientY - r.top) * k - P.y) / P.k + P.sy;
+      return f.T.toSource((x - L.dx) * f.T.w / L.dw, (y - L.dy) * f.T.h / L.dh);
     }
     function viewScale() {
       var f = frame();
-      return f.T.scale * (f.layout.dw / f.T.w) * (overlay.clientWidth / f.layout.outW);
+      return f.T.scale * (f.layout.dw / f.T.w) * photoBox().k * cssScale();
     }
     function round(p) { return [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]; }
     /* angle as seen on screen <-> angle in the photo (rotation / flips) */
@@ -372,8 +376,8 @@
         g.putImageData(img, 0, 0);
         maskImage.shown = stroke ? null : key;
       }
-      var L = f.layout, s = overlay.clientWidth / L.outW;
-      ctx.drawImage(maskImage.canvas, L.dx * s, L.dy * s, L.dw * s, L.dh * s);
+      var L = f.layout, s = cssScale(), P = photoBox();
+      ctx.drawImage(maskImage.canvas, ((L.dx - P.sx) * P.k + P.x) * s, ((L.dy - P.sy) * P.k + P.y) * s, L.dw * P.k * s, L.dh * P.k * s);
     }
 
     function ring(x, y, r) { ctx.beginPath(); ctx.arc(x, y, Math.max(1, r), 0, Math.PI * 2); }

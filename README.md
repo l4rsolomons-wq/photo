@@ -33,6 +33,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 | Area | Details |
 |---|---|
 | **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
+| **Creative Studio (v1.5)** | Text, layers, stickers, frames and a collage maker. See *Creative Studio* below. |
 | **Enhance (v1.3)** | Histogram-based Auto Enhance, 8 one-click profiles, 0–100% strength and 15 sliders with individual reset. See below. |
 | **Resize (v1.3)** | Size presets for WhatsApp, social media, desktop wallpapers and general use, custom width / height / percentage, five fit modes, three resampling qualities. See below. |
 | **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
@@ -121,6 +122,28 @@ through a flaw may come out soft (use the clone stamp there). There is no
 automatic subject detection, so background blur needs the subject painted.
 Clone and heal edits on very large photos take a second or two to apply.
 
+## Creative Studio (v1.5)
+
+Open **Create** in the left rail or bottom bar. Everything is drawn on your device; there are no downloaded fonts, sticker services or uploads.
+
+| Tool | What it does |
+|---|---|
+| **Text** | Any number of text boxes. Eight styles (Basic, Bold title, Elegant, Modern, Vintage, Neon, Shadowed, Outline), eight system font families, size, bold, italic, underline, strikethrough, alignment, line and letter spacing, colour, opacity, background, outline and shadow. |
+| **Stickers** | Built-in vector stickers in eight categories, with size, rotation, opacity, stretch and (where it applies) colour. |
+| **Frames** | Nine styles with thickness, colour, opacity, corner radius, inner spacing and background colour. |
+| **Collage** | Layouts for 2, 3, 4, 6 and 9 photos. Per cell: add, replace, remove, zoom, drag to reposition and background colour. Spacing, corner radius, shape and export size for the whole collage. |
+| **Layers** | Select, rename, hide, lock, duplicate, delete and reorder. |
+
+On the photo: drag to move, drag a corner to resize, drag the amber knob to rotate. Arrow keys nudge (Shift for 10×), Delete removes, Escape deselects.
+
+How it fits with the rest of the editor:
+
+- Creative items sit **on top of** the finished photo and are positioned relative to the output picture. Cropping or rotating the photo changes what is under them; they do not turn with it.
+- A frame enlarges the picture. If an exact resize size is set, the frame fits inside it.
+- A collage behaves as the photo: presets, adjustments, effects and retouching apply to the whole collage, not to single cells.
+- Undo/redo covers creative changes. Switching tools keeps them.
+- **Nothing creative is saved between sessions.** Export before closing or reloading. Saved looks under *Mine* store photo adjustments only.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -149,6 +172,8 @@ js/enhance.js       Histogram analysis and enhancement (DOM-free)
 js/resize.js        Size presets, fit layout and resampling (DOM-free)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
+js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
+js/creative-ui.js   Creative Studio panel, selection handles, layer list
 js/studio.js        Enhance / Resize / Export panel controllers
 js/engine.js        Classical processing engine (pure, DOM-free, unit-testable)
 js/sample.js        Procedural sample photograph
@@ -211,6 +236,7 @@ exports stay pristine.
 
 ```bash
 npm test            # also tests/studio.test.js (enhancement and resizing)
+                    # plus tests/retouch.test.js and tests/creative.test.js
                     # and tests/retouch.test.js (retouching);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
