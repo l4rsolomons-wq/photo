@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **RGB Curves (v1.6)** | Combined, red, green and blue tone curves with a touch-friendly editor. See *RGB Curves* below. |
 | **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
 | **Creative Studio (v1.5)** | Text, layers, stickers, frames and a collage maker. See *Creative Studio* below. |
 | **Enhance (v1.3)** | Histogram-based Auto Enhance, 8 one-click profiles, 0–100% strength and 15 sliders with individual reset. See below. |
@@ -142,7 +143,18 @@ How it fits with the rest of the editor:
 - A frame enlarges the picture. If an exact resize size is set, the frame fits inside it.
 - A collage behaves as the photo: presets, adjustments, effects and retouching apply to the whole collage, not to single cells.
 - Undo/redo covers creative changes. Switching tools keeps them.
-- **Nothing creative is saved between sessions.** Export before closing or reloading. Saved looks under *Mine* store photo adjustments only.
+- **Nothing creative is saved between sessions.** Export before closing or reloading. Saved looks under *Mine* store photo adjustments (including curves) only.
+
+## RGB Curves (v1.6)
+
+Open **Adjust** and switch from **Sliders** to **Curves**.
+
+- Four curves: **RGB** (all colours), **Red**, **Green** and **Blue**. A dot marks a changed curve, and the other changed curves show faintly behind the one being edited.
+- Tap or click the graph to add a point and drag to shape it. Double-tap a point, or use **Delete point**, to remove it. The two end points can be moved (to set black and white levels) but not removed. Each curve holds up to 16 points.
+- **Input / Output** show the selected point and accept exact values. With the graph focused, arrow keys nudge the point (Shift for 10×) and Delete removes it.
+- **Reset channel** and **Reset all curves**. Every change is one undo step, and the header **Reset** clears curves too.
+- Curves run after the presets, sliders and effects, and before retouching: the RGB curve first, then each channel curve. Preview, thumbnails and export use the same function.
+- Looks saved under *Mine* include curves. Applying a look saved before v1.6 gives straight curves. Curves are not kept between sessions unless saved in a look.
 
 ## Screen sizes
 
@@ -170,6 +182,8 @@ js/worker.js        Off-thread preview renderer for heavy effects (same engine, 
 js/looks.js         Pro Look renderers (DOM-free, resolution-independent)
 js/enhance.js       Histogram analysis and enhancement (DOM-free)
 js/resize.js        Size presets, fit layout and resampling (DOM-free)
+js/curves.js        RGB curve model and lookup tables (DOM-free)
+js/curves-ui.js     Curve editor: graph, channels, pointer and keyboard editing
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
@@ -237,13 +251,13 @@ exports stay pristine.
 ```bash
 npm test            # also tests/studio.test.js (enhancement and resizing)
                     # plus tests/retouch.test.js and tests/creative.test.js
-                    # and tests/retouch.test.js (retouching);
+                    # and tests/curves.test.js (RGB curves);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v4 cache,
+                    # worker answers correctly, SW audit (v9 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

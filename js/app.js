@@ -26,6 +26,7 @@
     return PREVIEW_MAX;
   }
   var LS_KEY = 'prism.customPresets.v1';
+  var C = window.PhotoCurves;
   var PARAM_LABEL = {};
   E.PARAM_DEFS.forEach(function (d) { PARAM_LABEL[d[0]] = d[1]; });
   var GROUP_TITLES = { basic: 'Basic Adjustments', detail: 'Detail', colour: 'Colour' };
@@ -42,6 +43,7 @@
     fx: blankFx(),
     geometry: blankGeometry(),
     enhance: En.defaults(),     // photo corrections, applied before the preset
+    curves: C.identity(),       // RGB curves, applied after the sliders
     resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
     resample: 'high',          // fast | balanced | high (preference, not history)
     retouch: RT.empty(),
@@ -64,6 +66,7 @@
   var studio = null;          // Enhance / Resize / Export panels (js/studio.js)
   var retouchUI = null;       // Retouch panel and overlay (js/retouch-ui.js)
   var creativeUI = null;      // Creative Studio panel and overlay (js/creative-ui.js)
+  var curvesUI = null;        // curve editor in the Adjust panel (js/curves-ui.js)
   var basePhoto = null;       // finished photo pixels, before frame / text / stickers
   var basePlain = null;       // the same framing without edits (compare "before")
   var placement = null;       // where the photo sits inside the finished picture
@@ -133,6 +136,7 @@
       manual: clone(state.manual), fx: clone(state.fx),
       geometry: clone(state.geometry),
       enhance: clone(state.enhance), resize: clone(state.resize),
+      curves: C.copy(state.curves),
       retouch: RT.copy(state.retouch),
       creative: copyCreative(state.creative)
     };
@@ -180,6 +184,8 @@
     state.geometry = clone(s.geometry);
     state.enhance = clone(s.enhance);
     state.resize = clone(s.resize);
+    if (curvesUI) curvesUI.cancel();
+    state.curves = C.copy(s.curves);
     state.retouch = RT.copy(s.retouch);
     state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
@@ -190,6 +196,7 @@
     preEdit = snapshot(); // a still-focused slider starts from the restored state
   }
   function undo() {
+    if (curvesUI) curvesUI.flush();
     if (creativeUI) creativeUI.flush();
     if (!past.length) return;
     future.push(snapshot());
@@ -198,6 +205,7 @@
     toast('Undone');
   }
   function redo() {
+    if (curvesUI) curvesUI.flush();
     if (creativeUI) creativeUI.flush();
     if (!future.length) return;
     past.push(snapshot());
@@ -253,7 +261,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch)) return true;
+    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch) || C.isActive(state.curves)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -444,7 +452,8 @@
   function drawRenderResult(result, frame) {
     var T = transformFor(frame.region, result.width, result.height);
     lastFrame = { T: T, layout: frame.layout, region: frame.region };
-    var local = RT.applyLocal(result, state.retouch, T, E, maskCache);
+    // curves come after the (possibly cached) render, so dragging a point is cheap
+    var local = RT.applyLocal(C.apply(result, state.curves), state.retouch, T, E, maskCache);
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -568,6 +577,7 @@
     state.presetId = 'none'; state.strength = 100;
     state.manual = E.defaultParams(); state.fx = blankFx();
     state.geometry = blankGeometry(); state.enhance = En.defaults(); state.resize = null;
+    state.curves = C.identity();
     state.retouch = RT.empty();
     state.creative = { layers: [], collage: collage };
     collageSig = null;
@@ -666,7 +676,7 @@
     // local edits are applied on top, so dragging their sliders reuses this render
     var renderKey = [smoothKey, info.id, JSON.stringify(info.engine), state.strength,
       JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
-    var photoKey = renderKey + JSON.stringify([state.retouch.layers, state.retouch.focus]) + state.resample;
+    var photoKey = renderKey + JSON.stringify([state.curves, state.retouch.layers, state.retouch.focus]) + state.resample;
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
       workerToken++;
@@ -677,6 +687,12 @@
       return;
     }
     if (photoKey === pendingBaseKey) return;     // already being rendered off-thread
+    // the worker is already making this render: only what is applied after it
+    // (curves, local edits) has changed, so keep waiting for it
+    if (pendingBaseKey && !workerDisabled && workerPendingGeo && workerPendingGeo.renderKey === renderKey) {
+      workerPendingGeo.photoKey = pendingBaseKey = photoKey;
+      return;
+    }
     frame.photoKey = photoKey;
     pendingBaseKey = null;
     if (globalCache.key === renderKey) {
@@ -1057,6 +1073,7 @@
     if (studio) studio.sync();
     if (retouchUI) retouchUI.sync();
     if (creativeUI) creativeUI.sync();
+    if (curvesUI) curvesUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1209,6 +1226,8 @@
       state.fx = Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}));
       // looks saved before v1.3 carry no enhancement: keep the current one
       if (c.enhance) state.enhance = clone(c.enhance);
+      // a look saved before v1.6 was made without curves
+      state.curves = C.normalize(c.curves);
       toast('Applied “' + c.name + '”');
     } else {
       state.presetId = id;
@@ -1242,6 +1261,7 @@
     var fxRes = E.stageFx(srcData, settings.preset.fx, settings.strength / 100, settings.fxOverrides || blankFx());
     var params = E.buildParams(settings.preset, settings.strength / 100, settings.manual || E.defaultParams(), settings.fxOverrides || blankFx());
     var out = E.stageAdjust(fxRes, params);
+    if (settings.curves) out = C.apply(out, C.normalize(settings.curves));
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
@@ -1263,7 +1283,7 @@
       var c = findCustom(id.slice(7));
       if (!c) return null;
       return {
-        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance,
+        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves,
         manual: Object.assign(E.defaultParams(), clone(c.manual || {})),
         fxOverrides: Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}))
       };
@@ -1618,6 +1638,7 @@
       manual: clone(state.manual),
       fxOverrides: clone(state.fx),
       enhance: clone(state.enhance),
+      curves: C.copy(state.curves),
       createdAt: Date.now()
     };
     customs.unshift(entry);
@@ -1641,6 +1662,8 @@
     state.fx = blankFx();
     state.enhance = En.defaults();
     state.resize = null;
+    if (curvesUI) curvesUI.cancel();
+    state.curves = C.identity();
     if (retouchUI) retouchUI.done();
     state.retouch = RT.empty();
     state.creative.layers = [];
@@ -1729,6 +1752,8 @@
     state.geometry = blankGeometry();
     state.enhance = En.defaults();
     state.resize = null;
+    if (curvesUI) curvesUI.cancel();
+    state.curves = C.identity();
     baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
     state.retouch = RT.empty();
     state.creative = emptyCreative();
@@ -1971,7 +1996,7 @@
     content = enhancePixels(content);
     var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx, { large: true });
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
-    var adjusted = E.stageAdjust(fxRes, params);
+    var adjusted = C.apply(E.stageAdjust(fxRes, params), state.curves);
     var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
       { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
     var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E), lay, state.resize && state.resize.bg, state.resample);
@@ -2112,6 +2137,7 @@
     if (name !== 'retouch' && retouchUI) retouchUI.done();
     if (name !== 'studio' && creativeUI) creativeUI.setActive(false);
     if (name !== 'crop') leaveCrop();
+    if (curvesUI) curvesUI.flush();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -2305,6 +2331,12 @@
       if (state.cropMode) exitCropMode(true);
       if (state.compareMode !== 'off') setCompareMode('off');
     }
+  });
+
+  /* ---------------- RGB curves ---------------- */
+  curvesUI = window.PrismCurvesUI.init({
+    state: state, $: $, toast: toast, snapshot: snapshot, commitIfChanged: commitIfChanged,
+    requestRender: requestRender, updateStatus: updateStatusUI
   });
 
   /* ---------------- init ---------------- */
