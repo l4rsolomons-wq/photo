@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#17181c">
 <meta name="description" content="Prism — a fully offline, non-AI photo editor with 145 professional presets for desktop and mobile. All processing happens locally on your device.">
 <title>Prism — Offline Photo Editor</title>
@@ -114,6 +114,10 @@
   </nav>
 
   <aside id="leftPanel">
+    <div class="sheet-tools">
+      <button type="button" class="sheet-expand" aria-label="Expand or shrink panel" aria-pressed="false" title="Expand panel"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="sheet-close" aria-label="Close panel" title="Close panel">✕</button>
+    </div>
     <!-- PRESETS PANEL -->
     <section class="panel-view active" id="panel-presets">
       <div class="panel-head">
@@ -333,6 +337,8 @@
         <button class="seg-btn" data-compare="split">Split</button>
         <button class="seg-btn" data-compare="side">Side by side</button>
       </div>
+      <button type="button" class="seg-btn view-extra" data-view="btnZoom100" title="Actual size">100%</button>
+      <button type="button" class="seg-btn view-extra" data-view="btnFullscreen" title="Full-screen preview">Full</button>
       <div class="workspace-meta">
         <span id="netDot" class="net-dot online" title="Network status — editing works fully offline"></span>
         <span id="netStatusText" class="net-text">Online</span>
@@ -349,6 +355,11 @@
 
   <!-- ============ RIGHT INSPECTOR ============ -->
   <aside id="inspector">
+    <div class="sheet-tools">
+      <button type="button" class="sheet-expand" aria-label="Expand or shrink panel" aria-pressed="false" title="Expand panel"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="sheet-close" aria-label="Close panel" title="Close panel">✕</button>
+    </div>
+    <div class="panel-head sheet-only"><h2>Tune</h2></div>
     <div class="insp-section" id="presetInfoSection">
       <h3 class="group-title">Active preset</h3>
       <div class="preset-info-card">

@@ -507,6 +507,23 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('reset clears resize + enhancement', /Output: 640 × 480/.test($('resizeSummary').textContent) && same(plain, pixels()));
 }
 
+/* compact layout: sheet controls */
+{
+  const $ = id => window.document.getElementById(id);
+  const panel = $('leftPanel'), insp = $('inspector'), body = window.document.body;
+  check('every sheet has expand and close', window.document.querySelectorAll('.sheet-tools .sheet-expand, .sheet-tools .sheet-close').length === 4);
+  window.document.querySelector('.sheet-expand').click();
+  check('expand makes the sheet tall', body.classList.contains('sheet-tall') && window.document.querySelector('.sheet-expand').getAttribute('aria-pressed') === 'true');
+  panel.classList.add('open');
+  panel.querySelector('.sheet-close').click();
+  check('close hides the sheet and resets height', !panel.classList.contains('open') && !body.classList.contains('sheet-tall'));
+  $('btnMobileTune').click();
+  check('tune sheet opens', insp.classList.contains('open') && !panel.classList.contains('open'));
+  insp.querySelector('.sheet-close').click();
+  check('tune sheet closes', !insp.classList.contains('open'));
+  check('view shortcuts present', window.document.querySelectorAll('.view-extra').length === 2);
+}
+
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));
 
 console.log(failures === 0 ? '\nDOM SMOKE TEST PASSED' : '\n' + failures + ' FAILURES');

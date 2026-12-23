@@ -36,7 +36,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 | **Resize (v1.3)** | Size presets for WhatsApp, social media, desktop wallpapers and general use, custom width / height / percentage, five fit modes, three resampling qualities. See below. |
 | **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
 | **Preset library** | **145 presets** in 15 categories: the 30 Pro Looks above plus the 115 from v1.1, unchanged: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
-| **Mobile & tablet** | Dedicated phone layout: bottom navigation, bottom-sheet panels, horizontally swipeable preset strip, large touch targets and slider thumbs, collapsible adjustment groups, full-screen preview (button or double-click), pinch-to-zoom, drag-to-pan when zoomed, double-tap fit/100%, safe-area insets, no horizontal overflow. Tablets get an adaptive intermediate layout. |
+| **Mobile & tablet** | Up to 1024 px wide, tool panels are bottom sheets (portrait) or a side column (landscape) that sit beside the photo and never cover it. Every tool is on a bottom bar or side bar, with expand and close buttons on each sheet, a swipeable preset strip, 44 px controls, sliders that a vertical swipe scrolls past, pinch-to-zoom, pan, double-tap, full preview and safe-area insets. See *Screen sizes* below. |
 | **Offline & sharing** | Online/Offline indicator plus an "Offline ready ✓" chip once the service worker has cached the full app shell (HTML/CSS/JS incl. presets & worker, icons, manifest). New versions wait behind a banner — reloading is your choice, your session is never interrupted. On mobile, Export offers the native share sheet (Save to Photos/Files) with automatic download fallback. |
 | **Preset strength** | Every preset blends smoothly from 0% (original) to 100% (full effect). Switch presets freely — editing is non-destructive. |
 | **Manual adjustments** | 24 sliders, all live: Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks, Fade/Matte, Saturation, Vibrance, Temperature, Tint, Sharpness, Clarity, Blur, Noise, Grain, Vignette, Red/Green/Blue channels, Hue Shift, HSL Saturation, Colour Balance. Each has a numeric field and an individual reset. |
@@ -94,6 +94,15 @@ Custom sizes are limited to 8192 px per side and 40 megapixels.
 
 The **estimated** file size is extrapolated from the preview; the **actual**
 size appears after *Measure* or an export.
+
+## Screen sizes
+
+| Screen | Layout |
+|---|---|
+| Phones, portrait (320–599 px) | Photo, one row of zoom/compare buttons, panel sheet, two-row tool bar |
+| Tablets, portrait (600–1024 px) | Same stack with a one-row tool bar; sliders in two columns |
+| Landscape, 560–1024 px | Tool bar and panel on the left, photo on the right |
+| Desktop (1025 px and wider) | Unchanged three-column editor |
 
 ## Sample photo
 
