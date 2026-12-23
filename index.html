@@ -76,9 +76,9 @@
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
       <span>Presets</span>
     </button>
-    <button class="rail-btn" data-panel="filters" title="Quick filters &amp; FX overlays">
-      <svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7v5l-3 2v-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      <span>Filters</span>
+    <button class="rail-btn" data-panel="enhance" title="Enhance">
+      <svg viewBox="0 0 24 24"><path d="M5 19L15 9m2-2l1.5-1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M9 3v4M7 5h4M18 13v4M16 15h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span>Enhance</span>
     </button>
     <button class="rail-btn" data-panel="adjustments" title="Manual adjustments">
       <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="15" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/></svg>
@@ -88,9 +88,21 @@
       <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6 2v14" stroke="currentColor" stroke-width="1.8"/></svg>
       <span>Crop</span>
     </button>
+    <button class="rail-btn" data-panel="resize" title="Resize">
+      <svg viewBox="0 0 24 24"><rect x="3" y="10" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3h7v7M21 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Resize</span>
+    </button>
     <button class="rail-btn" data-panel="effects" title="Effects">
       <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9z" fill="currentColor"/></svg>
       <span>Effects</span>
+    </button>
+    <button class="rail-btn" data-export title="Export">
+      <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Export</span>
+    </button>
+    <button class="rail-btn" data-panel="filters" title="Quick filters &amp; FX overlays">
+      <svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7v5l-3 2v-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>Filters</span>
     </button>
     <button class="rail-btn" data-panel="mypresets" title="My presets (saved on this device)">
       <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -115,6 +127,70 @@
       <div class="cat-chips" id="catChips" role="tablist"></div>
       <p class="panel-hint" id="thumbHint">Previews are rendered locally from your photo (or the sample). Click a preset to apply it instantly.</p>
       <div class="preset-grid" id="presetGrid"></div>
+    </section>
+
+    <!-- ENHANCE PANEL -->
+    <section class="panel-view" id="panel-enhance">
+      <div class="panel-head">
+        <h2>Enhance</h2>
+        <button id="btnResetEnhance" class="mini-btn" title="Remove every enhancement">Reset all</button>
+      </div>
+      <p class="panel-hint">One-tap photo corrections from your picture’s own histogram. Applied before the preset and effects, so they stack.</p>
+      <div class="profile-grid" id="profileGrid"></div>
+      <div id="enhanceStrength"></div>
+      <p class="panel-hint" id="enhanceInfo" aria-live="polite"></p>
+      <div id="enhanceSliders"></div>
+    </section>
+
+    <!-- RESIZE PANEL -->
+    <section class="panel-view" id="panel-resize">
+      <div class="panel-head">
+        <h2>Resize</h2>
+        <button id="btnResetResize" class="mini-btn" title="Keep the original size">Reset</button>
+      </div>
+      <div class="size-summary" id="resizeSummary" aria-live="polite"></div>
+      <div id="resizePreview" class="resize-preview" hidden>
+        <div class="pv-frame" id="pvFrame">
+          <canvas id="pvCanvas" width="200" height="200"></canvas>
+          <div class="pv-chrome pv-chat"><span class="bubble in">Are we still on for Saturday?</span><span class="bubble out">Yes — see you at 10 ✓✓</span><span class="bubble in">Perfect!</span></div>
+          <div class="pv-chrome pv-status"><span class="pv-bar"></span><span class="pv-who">My status · now</span></div>
+        </div>
+        <p class="panel-hint" id="pvCaption"></p>
+      </div>
+      <label class="field-label" for="resizePreset">Size preset</label>
+      <select id="resizePreset"></select>
+      <div class="dim-row">
+        <label>Width<input type="number" data-own-history id="resizeW" min="1" max="8192" inputmode="numeric"></label>
+        <label>Height<input type="number" data-own-history id="resizeH" min="1" max="8192" inputmode="numeric"></label>
+        <label>Percent<input type="number" data-own-history id="resizePct" min="1" max="800" inputmode="numeric"></label>
+      </div>
+      <label class="check-row"><input type="checkbox" id="resizeLock" checked> Lock aspect ratio of width × height</label>
+      <label class="field-label" for="resizeMode">Fit mode</label>
+      <select id="resizeMode">
+        <option value="contain">Resize — maintain aspect ratio</option>
+        <option value="crop">Crop to fit (never enlarges)</option>
+        <option value="cover">Fill and crop to exact size</option>
+        <option value="pad">Fit without cropping (fill background)</option>
+        <option value="stretch">Stretch (distorts)</option>
+      </select>
+      <p class="warn-note" id="resizeWarn" role="alert" hidden></p>
+      <div id="resizePosition" hidden></div>
+      <div id="resizeBgRow" class="bg-row" hidden>
+        <span class="field-label">Background</span>
+        <input type="color" id="resizeBg" value="#000000" aria-label="Background colour">
+        <button type="button" class="swatch" data-bg="#000000" style="background:#000000" aria-label="Black background"></button>
+        <button type="button" class="swatch" data-bg="#ffffff" style="background:#ffffff" aria-label="White background"></button>
+        <button type="button" class="swatch" data-bg="#0b141a" style="background:#0b141a" aria-label="Dark chat background"></button>
+        <button type="button" class="swatch" data-bg="#efeae2" style="background:#efeae2" aria-label="Light chat background"></button>
+      </div>
+      <label class="field-label" for="resampleQuality">Resampling</label>
+      <select id="resampleQuality">
+        <option value="fast">Fast (bilinear)</option>
+        <option value="balanced">Balanced (bicubic)</option>
+        <option value="high" selected>High quality (Lanczos, linear light)</option>
+      </select>
+      <button id="btnResizeExport" class="ghost-btn wide primary-ghost">Export at this size…</button>
+      <p class="panel-hint">WhatsApp sizes are practical export sizes, not official specifications; apps may re-compress or re-crop.</p>
     </section>
 
     <!-- FILTERS PANEL -->
@@ -326,9 +402,9 @@
     <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
     <span>Presets</span>
   </button>
-  <button class="mnav-btn" data-panel="filters" title="Filters">
-    <svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7v5l-3 2v-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-    <span>Filters</span>
+  <button class="mnav-btn" data-panel="enhance" title="Enhance">
+    <svg viewBox="0 0 24 24"><path d="M5 19L15 9m2-2l1.5-1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M9 3v4M7 5h4M18 13v4M16 15h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+    <span>Enhance</span>
   </button>
   <button class="mnav-btn" data-panel="adjustments" title="Adjustments">
     <svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="6" cy="15" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="12" r="2.2" fill="currentColor"/></svg>
@@ -338,9 +414,21 @@
     <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
     <span>Crop</span>
   </button>
+  <button class="mnav-btn" data-panel="resize" title="Resize">
+    <svg viewBox="0 0 24 24"><rect x="3" y="10" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 3h7v7M21 3l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Resize</span>
+  </button>
   <button class="mnav-btn" data-panel="effects" title="Effects">
     <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
     <span>Effects</span>
+  </button>
+  <button class="mnav-btn" data-export title="Export">
+    <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Export</span>
+  </button>
+  <button class="mnav-btn" data-panel="filters" title="Filters">
+    <svg viewBox="0 0 24 24"><path d="M4 5h16l-6.5 7v5l-3 2v-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    <span>Filters</span>
   </button>
   <button class="mnav-btn" data-panel="mypresets" title="My presets">
     <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -368,6 +456,14 @@
       <button class="icon-btn" id="btnExportClose" aria-label="Close">✕</button>
     </div>
     <p class="panel-hint">Rendered fresh at full resolution from your original — the exact edits you see, baked into a new file. Your original is never overwritten.</p>
+    <h3 class="group-title">Quality preset</h3>
+    <div class="export-presets" id="exportPresets">
+      <button type="button" class="xp-btn" data-xp="max">Maximum Quality</button>
+      <button type="button" class="xp-btn" data-xp="high">High Quality</button>
+      <button type="button" class="xp-btn" data-xp="balanced">Balanced</button>
+      <button type="button" class="xp-btn" data-xp="small">Small File</button>
+      <button type="button" class="xp-btn" data-xp="whatsapp">WhatsApp Optimized</button>
+    </div>
     <h3 class="group-title">Format</h3>
     <div class="format-row" id="formatRow">
       <button class="format-btn active" data-format="image/jpeg">JPEG<small>smallest · photos</small></button>
@@ -389,6 +485,12 @@
     <p class="panel-hint" id="exportDims"></p>
     <label class="field-label" for="exportName">File name</label>
     <input id="exportName" type="text" maxlength="90">
+    <div class="size-report" aria-live="polite">
+      <div><span id="estimateText">Estimated size: —</span></div>
+      <div><span id="actualText">Actual size: not measured yet</span>
+        <button type="button" id="btnMeasure" class="mini-btn">Measure</button></div>
+      <div id="lastExport" hidden></div>
+    </div>
     <div class="modal-actions">
       <button id="btnExportCancel" class="ghost-btn">Cancel</button>
       <button id="btnDoExport" class="cta-btn">Export image</button>
@@ -412,6 +514,8 @@
         <li>Dial in the strength, then fine-tune with the adjustment, crop and effects panels.</li>
         <li>Export at full resolution. Your original file is never touched unless you name the export the same.</li>
       </ol>
+      <h3>Enhance, resize and export</h3>
+      <p><strong>Enhance</strong> corrects the photo from its histogram (exposure, contrast, white balance, colour, clarity, sharpness) before your preset runs; strength 0% is the untouched photo. <strong>Resize</strong> offers WhatsApp, social, desktop and custom sizes and never stretches unless you choose Stretch. <strong>Export</strong> shows an estimated size, and the actual size once the file has been rendered.</p>
       <h3>Keyboard shortcuts</h3>
       <table class="shortcut-table">
         <tr><td><kbd>Ctrl/⌘ O</kbd></td><td>Open image</td></tr>
@@ -440,6 +544,9 @@
 <script src="js/looks.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/sample.js"></script>
+<script src="js/enhance.js"></script>
+<script src="js/resize.js"></script>
+<script src="js/studio.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

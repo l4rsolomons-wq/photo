@@ -564,3 +564,68 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   #inspector{visibility:hidden;transition:transform .25s ease,visibility .25s}
   #inspector.open{visibility:visible}
 }
+
+/* ================================================================
+   v1.3 — Enhance, Resize and Export
+   ================================================================ */
+#iconRail{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+#iconRail::-webkit-scrollbar{display:none}
+.rail-btn{flex:none}
+.profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0 10px}
+.profile-btn,.xp-btn{
+  background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:8px 6px;
+  font-size:12px;font-weight:700;color:var(--text-dim);min-height:38px;
+}
+.profile-btn:hover,.xp-btn:hover{color:var(--text)}
+.profile-btn.active,.xp-btn.active{border-color:var(--accent);background:#24314a;color:#bcd6ff}
+.export-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.size-summary{font-size:12px;color:var(--text-dim);background:var(--panel2);border:1px solid var(--border-soft);border-radius:9px;padding:8px 10px;margin-bottom:8px}
+.size-summary strong{color:var(--text)}
+.dim-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:8px 0 6px}
+.dim-row label{font-size:11px;font-weight:700;color:var(--text-faint);min-width:0}
+.dim-row input{width:100%;min-width:0;margin-top:3px;background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:6px 7px}
+#panel-resize select{width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:7px 8px;min-height:36px}
+.check-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim);min-height:32px}
+.warn-note{font-size:12px;font-weight:600;color:var(--amber);border:1px solid #5a4526;background:#2a2318;border-radius:8px;padding:7px 9px;margin:8px 0}
+.bg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.bg-row .field-label{margin:0}
+.bg-row input[type=color]{width:44px;height:32px;background:none;border:1px solid var(--border);border-radius:7px;padding:2px}
+.swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--border)}
+#btnResizeExport{margin-top:12px}
+.resize-preview{margin:4px 0 10px;text-align:center}
+.pv-frame{position:relative;margin:0 auto;overflow:hidden;background:#000;width:150px;height:150px}
+.pv-frame canvas{display:block;width:100%;height:100%;object-fit:cover}
+.pv-frame.circle{border-radius:50%;box-shadow:0 0 0 3px var(--border)}
+.pv-frame.chat,.pv-frame.status{width:150px;height:300px;border-radius:22px;border:5px solid #05060a;box-shadow:0 0 0 1px var(--border)}
+.pv-chrome{position:absolute;inset:0;display:none;pointer-events:none;font-size:9px;line-height:1.3;text-align:left;color:#fff}
+.pv-frame.chat .pv-chat{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;padding:28px 7px 14px}
+.pv-frame.chat .pv-chat::before{content:"‹  Sam";position:absolute;left:0;right:0;top:0;padding:6px 8px;background:#1f2c34;font-weight:700}
+.bubble{max-width:82%;padding:4px 7px;border-radius:7px}
+.bubble.in{background:#202c33;align-self:flex-start}
+.bubble.out{background:#005c4b;align-self:flex-end}
+.pv-frame.status .pv-status{display:block}
+.pv-bar{position:absolute;top:7px;left:8px;right:8px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff 40%,rgba(255,255,255,.35) 40%)}
+.pv-who{position:absolute;top:14px;left:9px;font-weight:700;text-shadow:0 1px 3px #000}
+.size-report{font-size:12px;color:var(--text-dim);margin-top:10px;display:grid;gap:5px}
+.size-report .mini-btn{margin-left:6px}
+#exportModal .modal{max-height:calc(100dvh - 24px);overflow-y:auto}
+
+@media (max-width:760px){
+  /* many sections: the bottom bar scrolls sideways inside itself */
+  #mobileNav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  #mobileNav::-webkit-scrollbar{display:none}
+  .mnav-btn{flex:1 0 56px}
+  .dim-row input,#panel-resize select{min-height:40px;font-size:16px}
+  .profile-btn{min-height:44px}
+}
+
+/* phones: keep the whole photo visible above the sheet while editing it */
+@media (max-width:760px){
+  body:has(#leftPanel.open #panel-enhance.active) #stageScroll,
+  body:has(#leftPanel.open #panel-adjustments.active) #stageScroll,
+  body:has(#leftPanel.open #panel-resize.active) #stageScroll{padding-bottom:calc(54dvh - 34px)}
+  body:has(#leftPanel.open #panel-enhance.active) #stageWrap,
+  body:has(#leftPanel.open #panel-resize.active) #stageWrap{min-height:0}
+  .pv-frame.chat,.pv-frame.status{width:120px;height:240px}
+  .pv-frame.circle{width:120px;height:120px}
+}

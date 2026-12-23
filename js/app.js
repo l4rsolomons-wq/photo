@@ -9,6 +9,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var E = window.PhotoEngine;
   var PP = window.PhotoPresets;
+  var En = window.PhotoEnhance;
+  var R = window.PhotoResize;
   var PREVIEW_MAX = 1600;
   // Adaptive preview resolution: phones render at a smaller working size so
   // sliders stay fluid; export always renders at full resolution.
@@ -37,6 +39,9 @@
     manual: E.defaultParams(),
     fx: blankFx(),
     geometry: blankGeometry(),
+    enhance: En.defaults(),     // photo corrections, applied before the preset
+    resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
+    resample: 'high',          // fast | balanced | high (preference, not history)
     compareMode: 'off',        // off | split | side
     splitPos: 50,
     holdOriginal: false,
@@ -51,6 +56,8 @@
   var past = [], future = [];
   var customs = loadCustoms();
   var fxCache = { key: null, data: null };
+  var baseCache = { key: null }, enhCache = { key: null }, analysisCache = { key: null };
+  var studio = null;          // Enhance / Resize / Export panels (js/studio.js)
   var smoothCache = {}; // bilateral results keyed by image+geometry+dims (strength-independent)
   var preEdit = null;
   var thumbCache = {};
@@ -108,7 +115,8 @@
     return {
       presetId: state.presetId, strength: state.strength,
       manual: clone(state.manual), fx: clone(state.fx),
-      geometry: clone(state.geometry)
+      geometry: clone(state.geometry),
+      enhance: clone(state.enhance), resize: clone(state.resize)
     };
   }
   function sameSnap(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
@@ -128,8 +136,11 @@
     state.manual = clone(s.manual);
     state.fx = clone(s.fx);
     state.geometry = clone(s.geometry);
+    state.enhance = clone(s.enhance);
+    state.resize = clone(s.resize);
     if (state.cropMode) exitCropMode(false);
     afterEdit();
+    preEdit = snapshot(); // a still-focused slider starts from the restored state
   }
   function undo() {
     if (!past.length) return;
@@ -151,17 +162,19 @@
     if (e.target.matches && e.target.matches('input[type="range"]')) preEdit = snapshot();
   }, true);
   document.addEventListener('focusin', function (e) {
-    if (e.target.matches && e.target.matches('input[type="number"]')) preEdit = snapshot();
+    if (e.target.matches && e.target.matches('input[type="number"],input[type="range"]')) preEdit = snapshot();
   }, true);
   document.addEventListener('change', function (e) {
-    if (e.target.matches && e.target.matches('input[type="range"],input[type="number"]')) {
+    // the resize size boxes record their own undo steps
+    if (e.target.matches && e.target.matches('input[type="range"],input[type="number"]:not([data-own-history])')) {
       if (preEdit && !sameSnap(preEdit, snapshot())) {
         past.push(preEdit);
         if (past.length > 60) past.shift();
         future = [];
         updateUndoBtns();
       }
-      preEdit = null;
+      // keyboard users can keep stepping the same control
+      preEdit = document.activeElement === e.target ? snapshot() : null;
     }
   }, true);
 
@@ -188,6 +201,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
+    if (En.isActive(state.enhance) || state.resize) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -233,10 +247,7 @@
     }
     // output sizing
     var outW = cropped.width, outH = cropped.height;
-    if (opts.targetW) {
-      outW = Math.round(opts.targetW);
-      outH = Math.max(1, Math.round(cropped.height * outW / cropped.width));
-    } else if (opts.maxDim) {
+    if (opts.maxDim) {
       var m = Math.max(cropped.width, cropped.height);
       if (m > opts.maxDim) {
         var s = opts.maxDim / m;
@@ -332,47 +343,98 @@
     drawRenderResult(result, geo);
   }
 
-  function drawRenderResult(result, geo) {
+  function drawRenderResult(result, frame) {
+    var composed = R.compose(result, frame.layout, frame.bg, state.resample);
     // edited canvas
-    if (editCanvas.width !== result.width || editCanvas.height !== result.height) {
-      editCanvas.width = result.width; editCanvas.height = result.height;
+    if (editCanvas.width !== composed.width || editCanvas.height !== composed.height) {
+      editCanvas.width = composed.width; editCanvas.height = composed.height;
     }
-    editCanvas.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
-    // original (before) canvas — same geometry, no edits
-    if (origCanvas.width !== geo.width || origCanvas.height !== geo.height) {
-      origCanvas.width = geo.width; origCanvas.height = geo.height;
+    editCanvas.getContext('2d').putImageData(new ImageData(composed.data, composed.width, composed.height), 0, 0);
+    // original (before) canvas — same framing, no edits
+    if (origCanvas.width !== composed.width || origCanvas.height !== composed.height) {
+      origCanvas.width = composed.width; origCanvas.height = composed.height;
     }
-    origCanvas.getContext('2d').drawImage(geo, 0, 0);
-    lastRender = { w: result.width, h: result.height };
+    if (frame.geo) origCanvas.getContext('2d').drawImage(frame.geo, 0, 0);
+    else origCanvas.getContext('2d').putImageData(new ImageData(frame.original.data, frame.original.width, frame.original.height), 0, 0);
+    lastRender = { w: composed.width, h: composed.height };
     layoutStage();
-    drawHistogram(result);
+    drawHistogram(composed);
     updateStatusUI();
     if (state.cropMode) positionCropBox();
+    if (studio) studio.afterRender();
+  }
+
+  /* ---------------- resize framing + enhancement stage ---------------- */
+  function geoKey() { return state.image.id + '|' + JSON.stringify(state.geometry); }
+  function identityLayout(w, h) {
+    return { outW: w, outH: h, sx: 0, sy: 0, sw: w, sh: h, dx: 0, dy: 0, dw: w, dh: h };
+  }
+  /* framing of the cropped photo at its final size */
+  function outputLayout() {
+    var c = fullCropDims();
+    return state.resize ? R.layout(c.w, c.h, state.resize) : identityLayout(c.w, c.h);
+  }
+  function canvasPixels(c) { return c.getContext('2d').getImageData(0, 0, c.width, c.height); }
+  function getAnalysis() {
+    var key = geoKey();
+    if (analysisCache.key !== key) {
+      // fixed analysis size, so preview and export get identical corrections
+      analysisCache = { key: key, data: En.analyze(canvasPixels(buildGeometryCanvas({ maxDim: 640 }))) };
+    }
+    return analysisCache.data;
+  }
+  function enhancePixels(content) {
+    if (!En.isActive(state.enhance)) return content;
+    return En.apply(content, En.resolve(getAnalysis(), state.enhance));
+  }
+  /* The unedited preview pixels and how they sit in the output frame. */
+  function previewFrame() {
+    var resizing = !!state.resize && !state.cropMode;
+    var key = [geoKey(), state.cropMode, previewMax(),
+      resizing ? JSON.stringify(state.resize) + state.resample : ''].join('|');
+    if (baseCache.key === key) return baseCache;
+    var frame = { key: key, bg: resizing ? state.resize.bg : null, geo: null, original: null };
+    if (!resizing) {
+      frame.geo = buildGeometryCanvas({ maxDim: previewMax(), ignoreCrop: state.cropMode });
+      frame.content = canvasPixels(frame.geo);
+      frame.layout = identityLayout(frame.geo.width, frame.geo.height);
+    } else {
+      var lay = outputLayout();
+      var k = Math.min(1, previewMax() / Math.max(lay.outW, lay.outH));
+      var view = R.scaleLayout(lay, Math.max(1, Math.round(lay.outW * k)), Math.max(1, Math.round(lay.outH * k)));
+      var size = R.contentSize(view);
+      frame.content = R.resample(canvasPixels(buildGeometryCanvas({})), view, size.w, size.h, state.resample);
+      frame.layout = view;
+      frame.original = R.compose(frame.content, view, frame.bg, state.resample);
+    }
+    baseCache = frame;
+    return frame;
   }
 
   function renderNow() {
     if (!state.image) return;
     var info = activeInfo();
     var strength01 = state.strength / 100;
-    var geo = buildGeometryCanvas({ maxDim: previewMax(), ignoreCrop: state.cropMode });
-    var gctx = geo.getContext('2d');
-    var srcData = gctx.getImageData(0, 0, geo.width, geo.height);
-
-    var geoSig = JSON.stringify(state.geometry) + (state.cropMode ? '|cropmode' : '');
-    var smoothKey = state.image.id + '|' + geo.width + 'x' + geo.height + '|' + geoSig;
+    var frame = previewFrame();
+    var enhKey = frame.key + (En.isActive(state.enhance) ? JSON.stringify(state.enhance) : '');
+    if (enhCache.key !== enhKey && Object.keys(smoothCache).length > 8) smoothCache = {};
+    if (enhCache.key !== enhKey) enhCache = { key: enhKey, data: enhancePixels(frame.content) };
+    var srcData = enhCache.data;
+    var width = srcData.width, height = srcData.height;
+    var smoothKey = enhKey;
 
     // Heavy effects go to the worker when available (UI stays responsive);
     // anything else — and any failure — renders synchronously on the spot.
     var fxEff = info.engine.fx || {};
-    var heavy = (fxEff.look || ((fxEff.bilateral > 0 || fxEff.halftone > 0) && geo.width * geo.height > 350000));
+    var heavy = (fxEff.look || ((fxEff.bilateral > 0 || fxEff.halftone > 0) && width * height > 350000));
     var wkr = heavy ? getRenderWorker() : null;
     if (wkr) {
       var token = ++workerToken;
       var req = {
-        token: token, data: srcData.data, width: geo.width, height: geo.height,
+        token: token, data: srcData.data, width: width, height: height,
         preset: info.engine, smoothKey: smoothKey
       };
-      workerPendingGeo = geo;
+      workerPendingGeo = frame;
       if (workerBusy) { workerPending = req; return; }
       dispatchWorker(req);
       return;
@@ -383,9 +445,9 @@
     workerPending = null;
 
     var fxKey = [
-      state.image.id, geo.width, geo.height, info.id,
+      smoothKey, info.id,
       state.presetId === 'none' ? '' : (info.engine.fx ? JSON.stringify(info.engine.fx) : ''),
-      state.strength, JSON.stringify(state.fx), geoSig
+      state.strength, JSON.stringify(state.fx)
     ].join('|');
     if (fxCache.key !== fxKey) {
       fxCache.data = E.stageFx(srcData, info.engine.fx, strength01, state.fx, {
@@ -396,13 +458,16 @@
     }
     var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
     var result = E.stageAdjust(fxCache.data, params);
-    drawRenderResult(result, geo);
+    drawRenderResult(result, frame);
   }
 
   /* ---------------- layout / zoom / compare ---------------- */
   function computeFitW(single) {
     var aw = stageScroll.clientWidth - 48;
-    var ah = stageScroll.clientHeight - 48;
+    // an open bottom sheet (phones) pads the stage: fit the photo above it
+    var cs = window.getComputedStyle(stageScroll);
+    var extra = Math.max(0, (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.paddingTop) || 0));
+    var ah = stageScroll.clientHeight - 48 - extra;
     if (!lastRender || aw < 40 || ah < 40) return 320;
     var aspect = lastRender.w / lastRender.h;
     if (single) return Math.max(60, Math.min(aw, ah * aspect));
@@ -590,6 +655,10 @@
     $('statusText').textContent = !state.image ? 'No image' : (edited ? 'Modified — original preserved' : 'Original');
     if (lastRender) $('dimsText').textContent = lastRender.w + ' × ' + lastRender.h + (Math.max(lastRender.w, lastRender.h) >= previewMax() ? ' preview' : '');
     $('infoWorkDims').textContent = lastRender ? lastRender.w + ' × ' + lastRender.h : '—';
+    if (state.image && state.resize) {
+      var out = outputLayout();
+      $('dimsText').textContent = 'Output ' + out.outW + ' × ' + out.outH;
+    }
     $('infoEdits').textContent = edited ? 'Applied (undo available)' : 'None';
   }
   function updateInspector() {
@@ -699,6 +768,7 @@
     $('strengthSlider').value = state.strength;
     $('strengthOut').textContent = state.strength + '%';
     updateUndoBtns();
+    if (studio) studio.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -849,6 +919,8 @@
       state.strength = c.strength;
       state.manual = Object.assign(E.defaultParams(), clone(c.manual));
       state.fx = Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}));
+      // looks saved before v1.3 carry no enhancement: keep the current one
+      if (c.enhance) state.enhance = clone(c.enhance);
       toast('Applied “' + c.name + '”');
     } else {
       state.presetId = id;
@@ -876,6 +948,9 @@
   function thumbDataURL(settings) {
     var w = thumbBaseCanvas.width, h = thumbBaseCanvas.height;
     var srcData = thumbBaseCanvas.getContext('2d').getImageData(0, 0, w, h);
+    if (settings.enhance && En.isActive(settings.enhance)) {
+      srcData = En.apply(srcData, En.resolve(En.analyze(srcData), settings.enhance));
+    }
     var fxRes = E.stageFx(srcData, settings.preset.fx, settings.strength / 100, settings.fxOverrides || blankFx());
     var params = E.buildParams(settings.preset, settings.strength / 100, settings.manual || E.defaultParams(), settings.fxOverrides || blankFx());
     var out = E.stageAdjust(fxRes, params);
@@ -900,7 +975,7 @@
       var c = findCustom(id.slice(7));
       if (!c) return null;
       return {
-        preset: PP.get(c.basePresetId), strength: c.strength,
+        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance,
         manual: Object.assign(E.defaultParams(), clone(c.manual || {})),
         fxOverrides: Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}))
       };
@@ -1246,6 +1321,7 @@
       strength: state.strength,
       manual: clone(state.manual),
       fxOverrides: clone(state.fx),
+      enhance: clone(state.enhance),
       createdAt: Date.now()
     };
     customs.unshift(entry);
@@ -1267,6 +1343,8 @@
     state.strength = 100;
     state.manual = E.defaultParams();
     state.fx = blankFx();
+    state.enhance = En.defaults();
+    state.resize = null;
     if (clearGeometry) {
       if (state.cropMode) exitCropMode(false);
       state.geometry = blankGeometry();
@@ -1335,6 +1413,9 @@
     state.manual = E.defaultParams();
     state.fx = blankFx();
     state.geometry = blankGeometry();
+    state.enhance = En.defaults();
+    state.resize = null;
+    baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
     state.zoomFactor = null;
     state.compareMode = 'off';
     state.splitPos = 50;
@@ -1467,30 +1548,67 @@
     var n = state.image.isSample ? 'sample-mountain-lake' : sanitiseName(state.image.name);
     return n;
   }
+  var exportCap = 0; // longest-side limit set by an export preset (0 = none)
   function computeExportDims() {
-    var base = fullCropDims();
+    var lay = outputLayout();
+    var base = { w: lay.outW, h: lay.outH };
     var sel = document.querySelector('input[name="outsize"]:checked');
     var mode = sel ? sel.value : 'orig';
-    if (mode === 'orig') return base;
+    var out = base;
     if (mode === 'custom') {
       var cw = clamp(parseInt($('customWidth').value, 10) || base.w, 16, 20000);
-      return { w: cw, h: Math.max(1, Math.round(base.h * cw / base.w)) };
+      out = { w: cw, h: Math.max(1, Math.round(base.h * cw / base.w)) };
+    } else if (mode !== 'orig') {
+      var f = parseInt(mode, 10) / 100;
+      out = { w: Math.max(1, Math.round(base.w * f)), h: Math.max(1, Math.round(base.h * f)) };
     }
-    var f = parseInt(mode, 10) / 100;
-    return { w: Math.max(1, Math.round(base.w * f)), h: Math.max(1, Math.round(base.h * f)) };
+    var long = Math.max(out.w, out.h);
+    if (exportCap && long > exportCap) {
+      out = { w: Math.max(1, Math.round(out.w * exportCap / long)), h: Math.max(1, Math.round(out.h * exportCap / long)) };
+    }
+    return out;
   }
+  function formatExt(mime) { return mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg'); }
   function updateExportDims() {
     var d = computeExportDims();
     var ext = exportFormat === 'image/png' ? 'PNG' : (exportFormat === 'image/webp' ? 'WebP' : 'JPEG');
     $('exportDims').textContent = 'Output: ' + d.w + ' × ' + d.h + ' px · ' + ext +
       (exportFormat !== 'image/png' ? ' · quality ' + $('qualityRange').value + '%' : ' · lossless') +
       ' — rendered from your full-resolution original.';
+    if (studio) studio.exportChanged();
+  }
+  /* Full-resolution render of the current edit at w×h, as a canvas. */
+  function renderExportCanvas(dims, format) {
+    var info = activeInfo();
+    var strength01 = state.strength / 100;
+    var lay = R.scaleLayout(outputLayout(), dims.w, dims.h);
+    var size = R.contentSize(lay);
+    var full = canvasPixels(buildGeometryCanvas({}));
+    var content = (size.w === full.width && size.h === full.height && !state.resize)
+      ? full : R.resample(full, lay, size.w, size.h, state.resample);
+    content = enhancePixels(content);
+    var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx, { large: true });
+    var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
+    var result = R.compose(E.stageAdjust(fxRes, params), lay, state.resize && state.resize.bg, state.resample);
+    if (format === 'image/jpeg') flattenOnWhite(result.data); // JPEG has no alpha
+    var out = document.createElement('canvas');
+    out.width = result.width; out.height = result.height;
+    out.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
+    return out;
+  }
+  function flattenOnWhite(d) {
+    for (var i = 0; i < d.length; i += 4) {
+      var a = d[i + 3];
+      if (a === 255) continue;
+      for (var c = 0; c < 3; c++) d[i + c] = (d[i + c] * a + 255 * (255 - a)) / 255;
+      d[i + 3] = 255;
+    }
   }
   function openExport() {
     if (!state.image) { toast('Open a photo first.'); return; }
     $('exportName').value = exportBaseName() + '-edited';
-    updateExportDims();
     $('exportModal').hidden = false;
+    updateExportDims(); // after unhiding, so the size estimate runs
     setTimeout(function () { $('exportName').focus(); $('exportName').select(); }, 30);
   }
   function closeExport() { $('exportModal').hidden = true; }
@@ -1511,6 +1629,7 @@
   });
   document.querySelectorAll('input[name="outsize"]').forEach(function (r) {
     r.addEventListener('change', function () {
+      exportCap = 0;
       $('customWidth').disabled = r.value !== 'custom' || !r.checked;
       if (r.checked) updateExportDims();
     });
@@ -1527,16 +1646,7 @@
     showBusy('Rendering at full resolution (' + dims.w + ' × ' + dims.h + ')…');
     setTimeout(function () {
       try {
-        var info = activeInfo();
-        var strength01 = state.strength / 100;
-        var geo = buildGeometryCanvas({ targetW: dims.w });
-        var srcData = geo.getContext('2d').getImageData(0, 0, geo.width, geo.height);
-        var fxRes = E.stageFx(srcData, info.engine.fx, strength01, state.fx, { large: true });
-        var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
-        var result = E.stageAdjust(fxRes, params);
-        var out = document.createElement('canvas');
-        out.width = result.width; out.height = result.height;
-        out.getContext('2d').putImageData(new ImageData(result.data, result.width, result.height), 0, 0);
+        var out = renderExportCanvas(dims, format);
         var done = function (blob, url, ext, mimeNote) {
           hideBusy();
           if (mimeNote) toast(mimeNote);
@@ -1548,7 +1658,8 @@
             a.click();
             a.remove();
             if (url.indexOf('blob:') === 0) setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-            toast('Exported ' + filename + '.' + ext + (blob ? ' (' + fmtBytes(blob.size) + ')' : ''));
+            toast('Exported ' + filename + '.' + ext + ' · ' + out.width + ' × ' + out.height + (blob ? ' (' + fmtBytes(blob.size) + ')' : ''));
+            if (studio && blob) studio.exported(filename + '.' + ext, out.width, out.height, blob.size);
           };
           // Mobile: prefer the native share sheet (Save Image / Save to Files…)
           // when the browser supports file sharing; fall back to download.
@@ -1619,7 +1730,7 @@
     syncMobileNav(name);
     if (window.innerWidth <= 900) $('leftPanel').classList.add('open');
   }
-  document.querySelectorAll('.rail-btn').forEach(function (b) {
+  document.querySelectorAll('.rail-btn[data-panel]').forEach(function (b) {
     b.addEventListener('click', function () { switchPanel(b.dataset.panel); });
   });
   $('btnPanelToggle').addEventListener('click', function () {
@@ -1734,6 +1845,20 @@
   });
   document.addEventListener('keyup', function (e) {
     if (e.code === 'Space' && spaceHeld) { spaceHeld = false; setHold(false); }
+  });
+
+  /* ---------------- Enhance / Resize / Export panels ---------------- */
+  studio = window.PrismStudio.init({
+    state: state, $: $, fmtBytes: fmtBytes, toast: toast, clone: clone,
+    makeSliderRow: makeSliderRow, pushHistory: pushHistory,
+    afterEdit: afterEdit, requestRender: requestRender, updateStatus: updateStatusUI,
+    editCanvas: editCanvas, outputLayout: outputLayout, cropDims: fullCropDims,
+    analysis: getAnalysis, openExport: openExport, dims: computeExportDims,
+    renderExport: renderExportCanvas, formatExt: formatExt,
+    format: function () { return exportFormat; },
+    quality: function () { return parseInt($('qualityRange').value, 10) / 100; },
+    updateExport: updateExportDims,
+    setExportCap: function (n) { exportCap = n; }
   });
 
   /* ---------------- init ---------------- */

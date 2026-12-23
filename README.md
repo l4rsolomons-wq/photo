@@ -32,6 +32,8 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Enhance (v1.3)** | Histogram-based Auto Enhance, 8 one-click profiles, 0–100% strength and 15 sliders with individual reset. See below. |
+| **Resize (v1.3)** | Size presets for WhatsApp, social media, desktop wallpapers and general use, custom width / height / percentage, five fit modes, three resampling qualities. See below. |
 | **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
 | **Preset library** | **145 presets** in 15 categories: the 30 Pro Looks above plus the 115 from v1.1, unchanged: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
 | **Mobile & tablet** | Dedicated phone layout: bottom navigation, bottom-sheet panels, horizontally swipeable preset strip, large touch targets and slider thumbs, collapsible adjustment groups, full-screen preview (button or double-click), pinch-to-zoom, drag-to-pan when zoomed, double-tap fit/100%, safe-area insets, no horizontal overflow. Tablets get an adaptive intermediate layout. |
@@ -43,9 +45,55 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 | **Before / After** | Hold-to-compare button (or hold `Space`), draggable split-slider comparison, and side-by-side mode. The original is always intact. |
 | **My Presets** | Save any combination (base preset + strength + all sliders + effects) with your own name/category. Stored in `localStorage` on this device only. |
 | **Import** | JPEG, PNG, WebP, BMP via file picker, drag-and-drop anywhere, or paste from clipboard. Shows file name, dimensions and size. |
-| **Export** | JPEG / PNG / WebP at original resolution or 75/50/25%/custom width, with quality control and a custom file name. Re-rendered fresh at full resolution from your untouched original — never a screenshot. |
+| **Export** | JPEG / PNG / WebP with quality control, presets (Maximum Quality, High Quality, Balanced, Small File, WhatsApp Optimized), output size at 100/75/50/25%/custom width, custom file name, estimated and actual file size. Re-rendered from your untouched original — never a screenshot. |
 | **Undo / redo** | 60-step history for presets, sliders, crop, rotate and resets (`Ctrl+Z` / `Ctrl+Y`). |
 | **Extras** | Live RGB histogram, zoom fit/100%/slider steps, image info panel, keyboard shortcuts, responsive drawers for tablets/phones, printable sample photo generated in-code. |
+
+## Enhance, Resize and Export (v1.3)
+
+### Enhancement
+Runs **after crop and before the preset**, so it stacks with presets, filters
+and effects. It is separate from the Adjust panel, which styles the result.
+
+- **Auto Enhance** reads the luminance histogram (percentiles, spread, clipped
+  shadows / highlights), estimates the colour cast from near-neutral pixels and
+  measures colourfulness and the share of skin-coloured pixels. From that it
+  sets exposure, whites, blacks, shadows, highlights, contrast, white balance,
+  vibrance / saturation, clarity and sharpness. Corrections are capped, and
+  white balance and saturation are restrained on skin tones.
+- **Profiles:** Auto Enhance, Natural, Bright & Clear, HDR Style (single-image
+  tone compression, not multi-exposure HDR), Portrait, Landscape, Low-Light
+  Recovery, Sharpen Details.
+- **Algorithms:** highlight-safe exposure curve; shadows / highlights applied to
+  an edge-preserving base layer; guided-filter luminance plus chroma noise
+  reduction; local-contrast clarity; cored, halo-limited unsharp mask; vibrance
+  that protects saturated and skin colours.
+- Strength 0% is pixel-identical to the unenhanced photo.
+
+### Resizing
+
+| Group | Presets |
+|---|---|
+| WhatsApp | Profile 640×640, Profile HD 1080×1080, Group Icon 640×640, Chat Wallpaper 720×1280, Wallpaper HD 1080×1920, Status 1080×1920, Sharing Image (longest side ≤1600, keeps ratio) |
+| Social media | Instagram Square 1080×1080, Portrait 1080×1350, Story 1080×1920, Facebook Cover 851×315 |
+| Desktop wallpapers | 1280×720, 1920×1080, 2560×1440, 3840×2160 |
+| General | 640×480, 800×600, 1024×768, 1280×720, 1920×1080, custom |
+
+These are practical export sizes, **not official platform specifications**;
+apps may re-compress or re-crop.
+
+Fit modes: **Resize — maintain aspect ratio** (fits inside width × height),
+**Crop to fit** (target shape, never enlarges), **Fill and crop** (exact size),
+**Fit without cropping** (exact size, chosen background colour) and **Stretch**
+(warns about distortion; never a default). Profile presets show a circular crop
+preview; wallpaper and status presets show a device-style preview.
+
+Resampling: **Fast** (bilinear), **Balanced** (Catmull-Rom bicubic) or
+**High quality** (Lanczos-3 in linear light, default), with premultiplied alpha.
+Custom sizes are limited to 8192 px per side and 40 megapixels.
+
+The **estimated** file size is extrapolated from the preview; the **actual**
+size appears after *Measure* or an export.
 
 ## Sample photo
 
@@ -62,6 +110,9 @@ css/styles.css      Dark studio theme, responsive layout, no webfonts (offline-s
 js/presets.js       The 145-preset library: name, category, params + fx descriptors
 js/worker.js        Off-thread preview renderer for heavy effects (same engine, main-thread fallback)
 js/looks.js         Pro Look renderers (DOM-free, resolution-independent)
+js/enhance.js       Histogram analysis and enhancement (DOM-free)
+js/resize.js        Size presets, fit layout and resampling (DOM-free)
+js/studio.js        Enhance / Resize / Export panel controllers
 js/engine.js        Classical processing engine (pure, DOM-free, unit-testable)
 js/sample.js        Procedural sample photograph
 js/app.js           Controller: state, history, rendering pipeline, crop, compare,
@@ -122,12 +173,13 @@ exports stay pristine.
 ## Tests
 
 ```bash
-npm test            # engine checks: every one of the 145 presets
+npm test            # also tests/studio.test.js (enhancement and resizing);
+                    # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v3 cache,
+                    # worker answers correctly, SW audit (v4 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

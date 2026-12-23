@@ -236,7 +236,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (7 buttons)', document.querySelectorAll('.mnav-btn').length === 7, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (10 buttons)', document.querySelectorAll('.mnav-btn').length === 10, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -354,6 +354,158 @@ const names = [...document.querySelectorAll('.preset-card .pc-name')].map(e => e
 check('search filters to sepia-ish', names.length >= 1 && names.length < 10, names.join(','));
 search.value = '';
 search.dispatchEvent(new window.Event('input', { bubbles: true }));
+
+// --- v1.3: enhance, resize and export panels ---
+{
+  const $ = id => document.getElementById(id);
+  const change = (el, v) => {
+    if (el.type === 'range') el.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+    el.value = String(v);
+    el.dispatchEvent(new window.Event('input', { bubbles: true }));
+    el.dispatchEvent(new window.Event('change', { bubbles: true }));
+  };
+  const pick = (el, v) => { el.value = v; el.dispatchEvent(new window.Event('change', { bubbles: true })); };
+  const pixels = () => Array.from($('editCanvas')._putImage.data);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  $('btnReset').click();
+  await sleep(300);
+  const plain = pixels();
+
+  const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
+  check('rail has the v1.3 sections in order', order.join() === 'Presets,Enhance,Adjust,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  document.querySelector('.rail-btn[data-panel="enhance"]').click();
+  check('enhance panel opens', $('panel-enhance').classList.contains('active'));
+  check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
+  const rows = [...document.querySelectorAll('#enhanceSliders .adj-row')];
+  check('15 enhancement sliders', rows.length === 15, rows.length);
+  check('each has range, number and reset', rows.every(r => r.querySelector('input[type=range]') && r.querySelector('input[type=number]') && r.querySelector('.adj-reset')));
+  for (const row of rows) {
+    const key = row.dataset.enhance;
+    const before = pixels();
+    change(row.querySelector('input[type=range]'), 60);
+    await sleep(120);
+    // white balance is a no-op only when the photo has no cast; the sample gradient has one
+    check('slider ' + key + ' changes the preview', !same(before, pixels()) || key === 'noiseReduction' || key === 'sharpness');
+    check('slider ' + key + ' shows its value', row.querySelector('input[type=number]').value === '60');
+    row.querySelector('.adj-reset').click();
+    await sleep(120);
+    check('slider ' + key + ' individual reset', row.querySelector('input[type=range]').value === '0' && same(plain, pixels()));
+  }
+  for (const b of document.querySelectorAll('.profile-btn')) {
+    b.click();
+    await sleep(150);
+    check('profile ' + b.dataset.profile + ' applies', b.classList.contains('active') && (!same(plain, pixels()) || b.dataset.profile === 'detail'));
+  }
+  document.querySelector('.profile-btn[data-profile="auto"]').click();
+  await sleep(200);
+  check('auto enhance explains itself', /Detected:/.test($('enhanceInfo').textContent), $('enhanceInfo').textContent);
+  const autoPx = pixels();
+  change($('enhanceStrength').querySelector('input[type=range]'), 0);
+  await sleep(200);
+  check('strength 0% equals the original', same(plain, pixels()));
+  $('btnUndo').click(); await sleep(200);
+  check('undo restores enhancement', same(autoPx, pixels()));
+  $('btnRedo').click(); await sleep(200);
+  check('redo re-applies 0%', same(plain, pixels()));
+  $('btnUndo').click(); await sleep(200);
+  document.querySelector('.cat-chip[data-cat="all"]').click();
+  document.querySelector('.preset-card[data-preset-id="sepia-classic"]').click();
+  await sleep(300);
+  const both = pixels();
+  check('preset stacks on enhancement', !same(both, autoPx) && !same(both, plain));
+  $('btnResetPreset').click(); await sleep(300);
+  check('removing preset keeps enhancement', same(autoPx, pixels()));
+  // custom preset stores enhancement
+  $('customName').value = 'Enhanced look';
+  $('btnSavePreset').click();
+  $('btnResetEnhance').click(); await sleep(200);
+  check('reset all enhancement', same(plain, pixels()));
+  [...document.querySelectorAll('.custom-item')].find(e => /Enhanced look/.test(e.textContent)).querySelector('.ci-apply').click();
+  await sleep(300);
+  check('custom preset restores its enhancement', same(autoPx, pixels()));
+  $('btnReset').click(); await sleep(300);
+
+  // resize
+  document.querySelector('.rail-btn[data-panel="resize"]').click();
+  const sizes = window.PhotoResize.PRESETS;
+  const groups = [...document.querySelectorAll('#resizePreset optgroup')].map(g => g.label);
+  check('preset categories', groups.join() === 'WhatsApp,Social Media,Desktop Wallpapers,General', groups.join());
+  check('no resize = no stretch default', $('resizeMode').value === 'contain' && $('resizePreset').value === 'none');
+  for (const p of sizes) {
+    pick($('resizePreset'), p.id);
+    await sleep(60);
+    const cv = $('editCanvas');
+    const summary = $('resizeSummary').textContent;
+    if (p.mode === 'cover') {
+      check('preset ' + p.id + ' output ' + p.w + 'x' + p.h, summary.includes('Output: ' + p.w + ' × ' + p.h), summary);
+      check('preset ' + p.id + ' preview keeps shape', Math.abs(cv.width / cv.height - p.w / p.h) < 0.01, cv.width + 'x' + cv.height);
+    } else {
+      check('preset ' + p.id + ' keeps photo proportions', Math.abs(cv.width / cv.height - 640 / 480) < 0.01, cv.width + 'x' + cv.height);
+    }
+  }
+  pick($('resizePreset'), 'wa-profile-hd'); await sleep(100);
+  check('circle crop preview shown', !$('resizePreview').hidden && $('pvFrame').classList.contains('circle'));
+  pick($('resizePreset'), 'wa-wallpaper-hd'); await sleep(100);
+  check('wallpaper device preview shown', $('pvFrame').classList.contains('chat'));
+  pick($('resizePreset'), 'wa-status'); await sleep(100);
+  check('status preview shown', $('pvFrame').classList.contains('status'));
+  check('crop position sliders for fill', !$('resizePosition').hidden);
+  pick($('resizeMode'), 'pad'); await sleep(150);
+  document.querySelector('.swatch[data-bg="#ffffff"]').click(); await sleep(150);
+  const pad = $('editCanvas')._putImage;
+  check('fit mode fills with the chosen colour', !$('resizeBgRow').hidden && pad.data[0] === 255 && pad.data[1] === 255 && pad.data[2] === 255);
+  pick($('resizeMode'), 'stretch'); await sleep(150);
+  check('stretch warns about distortion', !$('resizeWarn').hidden && /distorted/.test($('resizeWarn').textContent));
+  pick($('resizeMode'), 'contain'); await sleep(150);
+  pick($('resizePreset'), 'custom');
+  change($('resizeW'), 320); await sleep(150);
+  check('aspect lock updates height', $('resizeH').value === String(Math.round(320 / (+$('resizeW').value / +$('resizeH').value))) && /Output: 320 × 240/.test($('resizeSummary').textContent), $('resizeSummary').textContent);
+  change($('resizePct'), 50); await sleep(150);
+  check('percentage resize', /Output: 320 × 240/.test($('resizeSummary').textContent));
+  change($('resizePct'), 200); await sleep(200);
+  check('upscale resize', /Output: 1280 × 960/.test($('resizeSummary').textContent) && /enlarges/.test($('resizeWarn').textContent));
+  $('btnUndo').click(); await sleep(200);
+  check('undo resize', /Output: 320 × 240/.test($('resizeSummary').textContent), $('resizeSummary').textContent);
+  $('btnRedo').click(); await sleep(200);
+  check('redo resize', /Output: 1280 × 960/.test($('resizeSummary').textContent));
+  $('btnResetResize').click(); await sleep(150);
+  check('reset resize', /Output: 640 × 480/.test($('resizeSummary').textContent));
+
+  // consecutive edits in one focused size box are one undo step each
+  $('resizeW').dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  pick($('resizeW'), '400'); await sleep(100);
+  pick($('resizeW'), '200'); await sleep(100);
+  $('btnUndo').click(); await sleep(150);
+  check('first undo steps back one size edit', /Output: 400 × 300/.test($('resizeSummary').textContent), $('resizeSummary').textContent);
+  $('btnUndo').click(); await sleep(150);
+  check('second undo steps back to no resize', /Output: 640 × 480/.test($('resizeSummary').textContent), $('resizeSummary').textContent);
+
+  // export
+  pick($('resizePreset'), 'ig-square'); await sleep(150);
+  document.querySelector('.rail-btn[data-export]').click();
+  await sleep(400);
+  check('export section opens the dialog', !$('exportModal').hidden);
+  check('export dims follow resize', /1080 × 1080/.test($('exportDims').textContent), $('exportDims').textContent);
+  check('estimate is labelled as estimate', /Estimated size: ≈/.test($('estimateText').textContent), $('estimateText').textContent);
+  check('actual not claimed before rendering', /not measured/.test($('actualText').textContent));
+  $('btnMeasure').click(); await sleep(1500);
+  check('measure reports actual size and dims', /Actual size: .*1080 × 1080/.test($('actualText').textContent), $('actualText').textContent);
+  const expectations = { max: ['image/png', /1080 × 1080.*PNG.*lossless/], high: ['image/jpeg', /JPEG · quality 92%/], balanced: ['image/jpeg', /quality 82%/], small: ['image/jpeg', /quality 65%/], whatsapp: ['image/jpeg', /quality 85%/] };
+  for (const [id, [fmt, re]] of Object.entries(expectations)) {
+    document.querySelector('.xp-btn[data-xp="' + id + '"]').click();
+    check('export preset ' + id, re.test($('exportDims').textContent), $('exportDims').textContent);
+  }
+  $('exportName').value = 'my:holiday';
+  let downloaded = '';
+  const origClick = window.HTMLAnchorElement.prototype.click;
+  window.HTMLAnchorElement.prototype.click = function () { downloaded = this.download; };
+  $('btnDoExport').click(); await sleep(1500);
+  window.HTMLAnchorElement.prototype.click = origClick;
+  check('custom filename sanitised', downloaded === 'my-holiday.jpg', downloaded);
+  check('last export shows actual size', /Last export: my-holiday.jpg · 1080 × 1080 · .*\(actual\)/.test($('lastExport').textContent), $('lastExport').textContent);
+  $('btnReset').click(); await sleep(200);
+  check('reset clears resize + enhancement', /Output: 640 × 480/.test($('resizeSummary').textContent) && same(plain, pixels()));
+}
 
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));
 

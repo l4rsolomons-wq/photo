@@ -1,10 +1,10 @@
 {
   "name": "prism-photo-editor",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Prism — a fully offline, non-AI photo editor with 145 professional presets. Static site: deploy index.html anywhere (e.g. GitHub Pages).",
   "scripts": {
-    "test": "node tests/engine.test.js",
+    "test": "node tests/engine.test.js && node tests/studio.test.js",
     "test:dom": "node tests/dom-smoke.mjs"
   },
   "devDependencies": {

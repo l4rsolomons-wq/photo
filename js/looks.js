@@ -727,5 +727,5 @@
     return d;
   }
 
-  global.PhotoLooks = { apply: apply, skinLikelihood: skinLikelihood, curveTable: curveTable };
+  global.PhotoLooks = { apply: apply, skinLikelihood: skinLikelihood, curveTable: curveTable, blur: blur, guided: guided };
 })(typeof window !== 'undefined' ? window : globalThis);
