@@ -10,7 +10,8 @@
     gradient: { name: 'Gradients', hint: 'Add a linear or radial gradient. Drag the photo to move it; drag the round handles to resize or rotate.' },
     focus: { name: 'Focus & blur', hint: 'Pick an effect. It previews straight away; press Done to keep it or Cancel to go back.' },
     dodge: { name: 'Dodge', hint: 'Paint to lighten. Range chooses which tones respond most. Lower the flow to build the effect up gradually.' },
-    burn: { name: 'Burn', hint: 'Paint to darken. Range chooses which tones respond most. Lower the flow to build the effect up gradually.' }
+    burn: { name: 'Burn', hint: 'Paint to darken. Range chooses which tones respond most. Lower the flow to build the effect up gradually.' },
+    skin: { name: 'Skin retouch', hint: 'Paint over skin to even its tone and soften blemishes while keeping texture. Use Erase to keep eyes, brows, lips and hair untouched.' }
   };
   var FOCUS = {
     gaussian: { name: 'Gaussian', hint: 'Blurs the whole photo. Paint on the photo to blur only those areas.' },
@@ -40,7 +41,10 @@
     ['dodge', 'burn'].forEach(function (k) {
       brushes[k] = { size: 60, hardness: 20, exposure: 50, flow: 50, range: 'midtones' };
     });
-    var penPressure = true;
+    brushes.skin = { size: 60, hardness: 30, intensity: 100 };
+    var penPressure = true, before = false;
+    var SKIN_SLIDERS = [['tone', 'Tone smoothing'], ['texture', 'Texture refinement'], ['blemish', 'Blemish reduction'],
+      ['preserve', 'Texture preservation'], ['strength', 'Strength']];
     var paintMode = 'add', adjusting = false;
     // the tint would hide the very effect being tuned, so only selections start with it
     var showMask = { select: true, gradient: false, focus: false };
@@ -152,6 +156,7 @@
       app.prepareTool();
       tool = name;
       picked = null;
+      setBefore(false);
       picking = name === 'clone' && !cloneSource;
       session = { retouch: RT.copy(retouch()) };
       paintMode = 'add';
@@ -160,6 +165,7 @@
     function done() {
       cancelDrag();
       tool = null; session = null; picking = false; hover = null; picked = null; sizing = false;
+      setBefore(false);
       sync();
     }
     function cancel() {
@@ -175,7 +181,7 @@
     /* ---------------- pointer handling ---------------- */
     var pointers = {};
     function paintBrush() {
-      if (tool === 'heal' || tool === 'clone' || tool === 'select' || isTone(tool)) return brushes[tool];
+      if (tool === 'heal' || tool === 'clone' || tool === 'select' || tool === 'skin' || isTone(tool)) return brushes[tool];
       var f = retouch().focus;
       if (tool === 'focus' && f && (f.type === 'gaussian' || f.type === 'background')) return brushes.focus;
       return null;
@@ -214,6 +220,7 @@
       e.preventDefault();
       app.compareOff();
       sizing = false; picked = null;
+      setBefore(false);
       var p = toPhoto(e.clientX, e.clientY), b = paintBrush();
       hover = p;
       if (tool === 'clone' && (picking || e.altKey || !cloneSource)) {
@@ -222,7 +229,11 @@
         app.toast('Source set — now paint where the copy should go');
         return;
       }
-      if (isTone(tool)) {
+      if (tool === 'skin') {
+        drag = { kind: 'skin', id: e.pointerId, stroke: { id: newId('K'), tool: 'skin', pts: [point(p, e)], r: brushRadius(b),
+          h: b.hardness / 100, s: b.intensity / 100, erase: paintMode === 'erase' } };
+        app.requestRender();
+      } else if (isTone(tool)) {
         var live = { id: newId('D'), tool: tool, range: b.range, pts: [point(p, e)], r: brushRadius(b),
           h: b.hardness / 100, e: b.exposure / 100, f: b.flow / 100 };
         drag = { kind: 'tone', id: e.pointerId, stroke: live };
@@ -261,7 +272,7 @@
         if (drag.kind === 'stroke') {
           var pts = drag.stroke.pts, last = pts[pts.length - 1];
           if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= Math.max(0.5, drag.stroke.r * 0.18)) pts.push(round(p));
-        } else if (drag.kind === 'tone') {
+        } else if (drag.kind === 'tone' || drag.kind === 'skin') {
           var line = drag.stroke.pts, end = line[line.length - 1];
           if (Math.hypot(p[0] - end[0], p[1] - end[1]) >= Math.max(0.5, drag.stroke.r * 0.18)) {
             line.push(point(p, e));
@@ -331,12 +342,17 @@
       if (e.type === 'pointercancel') { restore(d); return; }
       if (d.kind === 'stroke') commitStroke(d.stroke);
       else if (d.kind === 'tone') edit(function () { retouch().db = retouch().db.concat([d.stroke]); });
+      else if (d.kind === 'skin') {
+        // erasing where nothing is painted changes nothing
+        if (!d.stroke.erase || retouch().skin.strokes.length) edit(function () { retouch().skin.strokes = retouch().skin.strokes.concat([d.stroke]); });
+        else app.requestRender();
+      }
       else if (d.moved) { app.recordHistory(d.before); app.afterEdit(); }
       if (e.pointerType === 'touch') hover = null;
       draw();
     }
     function restore(d) {
-      if (d.kind === 'tone') app.requestRender();    // take the unfinished stroke off the photo
+      if (d.kind === 'tone' || d.kind === 'skin') app.requestRender();    // take the unfinished stroke off the photo
       if (d.kind === 'shape' && d.moved) {
         var s = shape();
         if (s) for (var k in d.start) s[k] = d.start[k];
@@ -376,17 +392,18 @@
     /* A small red (selection) or blue (blur) picture of the current mask. */
     function drawMask() {
       var layer = activeLayer(), focus = tool === 'focus' ? retouch().focus : null;
-      var stroke = drag && drag.kind === 'stroke' && (tool === 'select' || tool === 'focus') ? drag.stroke : null;
-      if (state.holdOriginal || !(tool === 'select' || tool === 'gradient' || tool === 'focus')) return;
+      var skin = tool === 'skin' ? retouch().skin : null;
+      var stroke = drag && ((drag.kind === 'stroke' && (tool === 'select' || tool === 'focus')) || drag.kind === 'skin') ? drag.stroke : null;
+      if (state.holdOriginal || !(tool === 'select' || tool === 'gradient' || tool === 'focus' || skin)) return;
       // a stroke in progress is always visible
       if (!stroke && (!showMask[tool] || adjusting)) return;
-      if (!layer && !focus && !stroke) return;
+      if (!layer && !focus && !stroke && !(skin && skin.strokes.length)) return;
       var f = frame(), k = Math.min(1, 360 / Math.max(f.T.w, f.T.h));
       var mw = Math.max(1, Math.round(f.T.w * k)), mh = Math.max(1, Math.round(f.T.h * k));
       var T = app.transformAt(mw, mh);
-      var key = JSON.stringify([tool, layer, focus, mw, mh, T.a, T.b, T.c, T.d, T.e, T.f]);
+      var key = JSON.stringify([tool, layer, focus, skin && skin.strokes.map(function (s) { return s.id; }), mw, mh, T.a, T.b, T.c, T.d, T.e, T.f]);
       if (!maskImage || maskImage.key !== key) {
-        var m = focus ? RT.focusMask(focus, T) : (layer ? RT.layerMask(layer, T) : new Float32Array(mw * mh));
+        var m = skin ? global.PhotoSkin.mask(skin.strokes, T) : focus ? RT.focusMask(focus, T) : (layer ? RT.layerMask(layer, T) : new Float32Array(mw * mh));
         maskImage = { key: key, mask: m, canvas: document.createElement('canvas') };
         maskImage.canvas.width = mw; maskImage.canvas.height = mh;
         maskImage.shown = null;
@@ -583,7 +600,52 @@
     document.querySelectorAll('[data-range]').forEach(function (b) {
       b.addEventListener('click', function () { if (isTone(tool)) { brushes[tool].range = b.dataset.range; syncPanel(); } });
     });
-    $('rtPressure').addEventListener('change', function () { penPressure = this.checked; });
+    $('rtPressure').addEventListener('change', function () { penPressure = this.checked; $('rtSkinPressure').checked = penPressure; });
+    /* settings are edits (undoable, saved in history); brush values are preferences */
+    SKIN_SLIDERS.forEach(function (d) {
+      var key = d[0];
+      slider('rtSkinSliders', {
+        label: d[1], min: 0, max: 100, def: global.PhotoSkin.DEFAULTS[key],
+        get: function () { return retouch().skin[key]; },
+        set: function (v) { retouch().skin[key] = v; setBefore(false); }
+      });
+    });
+    function skinBrush(label, min, max, def, get, set) {
+      var row = slider('rtSkinBrush', {
+        label: label, min: min, max: max, def: def,
+        get: function () { return get(brushes.skin); },
+        set: function (v) { set(brushes.skin, v); if (tool === 'skin') previewBrush(); }
+      });
+      row.querySelector('.adj-reset').hidden = true;
+    }
+    skinBrush('Size', 2, 250, 60, function (b) { return b.size; }, function (b, v) { b.size = v; });
+    skinBrush('Feather', 0, 100, 70, function (b) { return 100 - b.hardness; }, function (b, v) { b.hardness = 100 - v; });
+    skinBrush('Intensity', 1, 100, 100, function (b) { return b.intensity; }, function (b, v) { b.intensity = v; });
+    function setBefore(on) {
+      if (before === on) return;
+      before = on;
+      app.requestRender();
+      if (tool === 'skin') syncPanel();
+    }
+    $('rtSkinBefore').addEventListener('click', function () { setBefore(!before); });
+    $('rtSkinProtect').addEventListener('change', function () {
+      var on = this.checked;
+      setBefore(false);
+      edit(function () { retouch().skin.protect = on; });
+    });
+    $('rtSkinDefaults').addEventListener('click', function () {
+      var strokes = retouch().skin.strokes;
+      setBefore(false);
+      edit(function () { retouch().skin = global.PhotoSkin.settings(); retouch().skin.strokes = strokes; });
+      app.toast('Skin settings reset');
+    });
+    $('rtSkinClear').addEventListener('click', function () {
+      if (!retouch().skin.strokes.length) return;
+      cancelDrag(); setBefore(false);
+      edit(function () { retouch().skin.strokes = []; });
+      app.toast('Skin strokes cleared (Undo brings them back)');
+    });
+    $('rtSkinPressure').addEventListener('change', function () { penPressure = this.checked; $('rtPressure').checked = penPressure; });
     function removeStrokes(keep, message) {
       cancelDrag();
       picked = null;
@@ -770,7 +832,7 @@
       show('rtSelectBox', tool === 'select');
       show('rtGradientBox', tool === 'gradient');
       show('rtFocusBox', tool === 'focus');
-      show('rtBrushBox', painting && !isTone(tool));
+      show('rtBrushBox', painting && !isTone(tool) && tool !== 'skin');
       show('rtToneBox', isTone(tool));
       document.querySelectorAll('[data-range]').forEach(function (b) {
         var on = isTone(tool) && b.dataset.range === brushes[tool].range;
@@ -778,11 +840,18 @@
         b.setAttribute('aria-pressed', String(on));
       });
       strokeList();
-      show('rtPaintBox', tool === 'select' || (tool === 'focus' && painting));
+      show('rtPaintBox', tool === 'select' || tool === 'skin' || (tool === 'focus' && painting));
+      show('rtSkinBox', tool === 'skin');
+      $('rtSkinProtect').checked = !!retouch().skin.protect;
+      $('rtSkinClear').disabled = !retouch().skin.strokes.length;
+      $('rtSkinBefore').classList.toggle('toggle-on', before);
+      $('rtSkinBefore').setAttribute('aria-pressed', String(before));
+      $('rtSkinBefore').textContent = before ? 'Showing before' : 'Show before';
+      $('rtSkinCount').textContent = retouch().skin.strokes.length ? 'Skin strokes: ' + retouch().skin.strokes.length : 'Paint on the skin to begin.';
       show('rtLayerBox', (tool === 'select' || tool === 'gradient') && !!layer);
       show('rtShapeBox', !!shape());
       show('rtAdjBox', !!layer);
-      show('rtMaskRow', tool === 'select' || tool === 'gradient' || tool === 'focus');
+      show('rtMaskRow', tool === 'select' || tool === 'gradient' || tool === 'focus' || tool === 'skin');
       show('rtBlurSlider', !!f);
       $('rtShowMask').checked = !!showMask[tool];
       $('rtSetSource').textContent = picking ? 'Tap the photo to set the source…' : (cloneSource ? 'Change source' : 'Set source');
@@ -842,7 +911,7 @@
     /* A new photo: forget everything tied to the old one. */
     function reset() {
       drag = null; cloneSource = null; cloneOffset = null; maskImage = null;
-      tool = null; session = null; picking = false; hover = null; picked = null; sizing = false;
+      tool = null; session = null; picking = false; hover = null; picked = null; sizing = false; before = false;
       sel = { brush: null, linear: null, radial: null };
       refresh();
     }
@@ -852,7 +921,9 @@
       activate: activate, done: done, cancel: cancel, reset: reset,
       sync: refresh, draw: draw, cancelDrag: cancelDrag,
       tool: function () { return tool; },
-      liveStroke: function () { return drag && drag.kind === 'tone' ? drag.stroke : null; }
+      liveStroke: function () { return drag && (drag.kind === 'tone' || drag.kind === 'skin') ? drag.stroke : null; },
+      skinBefore: function () { return before && tool === 'skin'; },
+      showAfter: function () { setBefore(false); }
     };
   }
 

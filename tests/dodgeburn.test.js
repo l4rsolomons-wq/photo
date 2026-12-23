@@ -4,7 +4,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const root = path.join(__dirname, '..');
-['js/presets.js', 'js/looks.js', 'js/engine.js', 'js/dodgeburn.js', 'js/retouch.js'].forEach(f => {
+['js/presets.js', 'js/looks.js', 'js/engine.js', 'js/dodgeburn.js', 'js/skin.js', 'js/retouch.js'].forEach(f => {
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 });
 const D = globalThis.PhotoDodgeBurn, R = globalThis.PhotoRetouch, E = globalThis.PhotoEngine;

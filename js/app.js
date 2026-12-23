@@ -449,20 +449,26 @@
   function transformFor(region, w, h) {
     return RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, state.cropMode, region, w, h);
   }
-  /* the retouching to show: includes a dodge/burn stroke still being painted */
+  /* the retouching to show: includes a brush stroke still being painted */
   function localEdits() {
     var live = retouchUI && retouchUI.liveStroke();
-    if (!live) return state.retouch;
+    var before = retouchUI && retouchUI.skinBefore();      // view only: never exported
+    if (!live && !before) return state.retouch;
     var r = {}, k;
     for (k in state.retouch) r[k] = state.retouch[k];
-    r.db = r.db.concat([live]);
+    if (live && live.tool === 'skin') {
+      r.skin = RT.copy(state.retouch).skin;
+      r.skin.strokes.push(live);
+    } else if (live) r.db = r.db.concat([live]);
+    if (before) { r.skin = RT.copy(r).skin; r.skin.strokes = []; }
     return r;
   }
   function drawRenderResult(result, frame) {
     var T = transformFor(frame.region, result.width, result.height);
     lastFrame = { T: T, layout: frame.layout, region: frame.region };
     // curves come after the (possibly cached) render, so dragging a point is cheap
-    var local = RT.applyLocal(C.apply(result, state.curves), localEdits(), T, E, maskCache);
+    var local = RT.applyLocal(C.apply(result, state.curves), localEdits(), T, E, maskCache,
+      { guide: frame.guide, key: globalCache.key + JSON.stringify(state.curves) });
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -680,6 +686,7 @@
     if (enhCache.key !== enhKey && Object.keys(smoothCache).length > 8) smoothCache = {};
     if (enhCache.key !== enhKey) enhCache = { key: enhKey, data: enhancePixels(frame.content) };
     var srcData = enhCache.data;
+    frame.guide = srcData.data;      // colours before any look: how skin is recognised
     var width = srcData.width, height = srcData.height;
     var smoothKey = enhKey;
     // local edits are applied on top, so dragging their sliders reuses this render
@@ -687,7 +694,9 @@
       JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
     var local = localEdits();
     var photoKey = renderKey + JSON.stringify([state.curves, local.layers, local.focus,
-      local.db.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
+      local.db.map(function (s) { return s.id + ':' + s.pts.length; }),
+      [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
+      local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
       workerToken++;
@@ -2010,12 +2019,13 @@
     var adjusted = C.apply(E.stageAdjust(fxRes, params), state.curves);
     var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
       { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
-    var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E), lay, state.resize && state.resize.bg, state.resample);
+    var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E, null, { guide: content.data }), lay, state.resize && state.resize.bg, state.resample);
     return putCanvas(null, result);
   }
   function openExport() {
     leaveCrop();
     if (!state.image) { toast('Open a photo first.'); return; }
+    if (retouchUI) retouchUI.showAfter();      // size estimates read the preview
     $('exportName').value = exportBaseName() + '-edited';
     $('exportModal').hidden = false;
     updateExportDims(); // after unhiding, so the size estimate runs

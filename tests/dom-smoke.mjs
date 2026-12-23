@@ -61,9 +61,15 @@ const dom = await JSDOM.fromFile(path.join(ROOT, 'index.html'), {
           data[i + 1] = Math.round(255 * yy / h);
           data[i + 2] = 140;
           data[i + 3] = 255;
+          if (window.__texture) {                     // skin tone with pores, for the skin tests
+            const n = ((Math.imul(xx * 73856093 ^ yy * 19349663, 83492791) >>> 7) % 31) - 15;
+            const spot = (xx % 40 - 20) ** 2 + (yy % 40 - 20) ** 2 < 16 ? -40 : 0;
+            data[i] = 198 + n + spot; data[i + 1] = 150 + n + spot; data[i + 2] = 126 + n + spot;
+          }
         }
         return new window.ImageData(data, w, h);
       }
+      createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; }
       putImageData(img) { this._put = img; if (img && this.canvas) { this.canvas._putImage = img; } }
     }
     const proto = window.HTMLCanvasElement.prototype;
@@ -809,7 +815,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const range = r => q('[data-range="' + r + '"]').click();
   const P0 = snap();
 
-  check('dodge & burn: two new tools beside the old ones', [...document.querySelectorAll('.rt-tool')].map(b => b.textContent).join() === 'Heal,Clone,Select,Gradient,Blur,Dodge,Burn');
+  check('dodge & burn: two new tools beside the old ones', [...document.querySelectorAll('.rt-tool')].map(b => b.textContent).join() === 'Heal,Clone,Select,Gradient,Blur,Dodge,Burn,Skin');
   check('dodge & burn: controls hidden until chosen', $('rtToneBox').hidden);
   q('[data-tool="dodge"]').click(); await sleep(100);
   check('dodge: controls shown', !$('rtToneBox').hidden && !overlay.hidden && $('rtBrushBox').hidden && $('toolChip').textContent === 'Dodge · Midtones');
@@ -889,6 +895,134 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   await undo();
   $('btnReset').click(); await sleep(500);
   check('dodge & burn: header Reset removes them', same(P0, snap()) && rows() === 0);
+  delete overlay.clientWidth; delete overlay.clientHeight;
+}
+
+// --- v1.8 Skin retouching ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  const overlay = $('toolOverlay');
+  $('btnReset').click(); await sleep(500);
+  q('.rail-btn[data-panel="retouch"]').click();
+  const canvas = $('editCanvas'), W = canvas.width, H = canvas.height;
+  overlay.getBoundingClientRect = () => ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0 });
+  Object.defineProperty(overlay, 'clientWidth', { configurable: true, value: W });
+  Object.defineProperty(overlay, 'clientHeight', { configurable: true, value: H });
+  const ev = (type, x, y, extra, target) => {
+    const e = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    const o = Object.assign({ pointerId: 1, pointerType: 'mouse', pressure: 0.5 }, extra);
+    for (const k in o) Object.defineProperty(e, k, { value: o[k] });
+    (target || overlay).dispatchEvent(e);
+  };
+  const paint = async (extra, dy = 0) => {
+    ev('pointerdown', W * 0.2, H / 2 + dy, extra);
+    for (let i = 1; i <= 6; i++) ev('pointermove', W * (0.2 + 0.1 * i), H / 2 + dy, extra);
+    ev('pointerup', W * 0.8, H / 2 + dy, extra, window); await sleep(600);
+  };
+  const snap = () => canvas._putImage.data.slice();
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const amount = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) n += Math.abs(a[i] - b[i]); return n; };
+  const undo = async () => { $('btnUndo').click(); await sleep(600); };
+  const redo = async () => { $('btnRedo').click(); await sleep(600); };
+  const num = (host, label) => $(host).querySelector('input[aria-label="' + label + ' value"]');
+  const set = async (host, label, v) => {
+    const n = num(host, label);
+    n.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+    n.value = v;
+    n.dispatchEvent(new window.Event('input', { bubbles: true }));
+    n.dispatchEvent(new window.Event('change', { bubbles: true })); await sleep(600);
+  };
+  const count = () => +(($('rtSkinCount').textContent.match(/\d+/) || [0])[0]);
+  // re-read the photo with skin-like texture (a flip changes the geometry cache key)
+  window.__texture = true;
+  $('btnFlipH').click(); await sleep(900);
+  const P0 = snap();
+
+  check('skin: tool is offered and its controls are hidden', !q('[data-tool="skin"]').hidden && $('rtSkinBox').hidden);
+  q('[data-tool="skin"]').click(); await sleep(200);
+  check('skin: dedicated controls open', !$('rtSkinBox').hidden && !overlay.hidden && $('rtBrushBox').hidden && $('rtToneBox').hidden && !$('rtPaintBox').hidden && $('toolChip').textContent === 'Skin retouch');
+  check('skin: five separate settings', [...$('rtSkinSliders').querySelectorAll('input[type=range]')].map(i => i.getAttribute('aria-label')).join() === 'Tone smoothing,Texture refinement,Blemish reduction,Texture preservation,Strength');
+  check('skin: brush size, feather, intensity', [...$('rtSkinBrush').querySelectorAll('input[type=range]')].map(i => i.getAttribute('aria-label')).join() === 'Size,Feather,Intensity');
+  check('skin: sensible defaults', num('rtSkinSliders', 'Texture preservation').value === '70' && num('rtSkinSliders', 'Strength').value === '70' && $('rtSkinProtect').checked && $('rtSkinClear').disabled);
+  // the sample is not a portrait, so work on all colours here
+  $('rtSkinProtect').click(); await sleep(500);
+  check('skin: switching protection alone changes no pixels', !$('rtSkinProtect').checked && same(P0, snap()));
+  await set('rtSkinBrush', 'Size', 150);
+  await set('rtSkinSliders', 'Strength', 100);
+
+  ev('pointerdown', W * 0.2, H / 2); ev('pointermove', W * 0.8, H / 2); await sleep(600);
+  const live = snap();
+  check('skin: the effect shows while painting', !same(P0, live) && count() === 0);
+  ev('pointerup', W * 0.8, H / 2, {}, window); await sleep(600);
+  const P1 = snap();
+  check('skin: release keeps the same pixels', same(live, P1) && count() === 1);
+  await undo(); check('skin: undo stroke', same(P0, snap()) && count() === 0);
+  await redo(); check('skin: redo stroke', same(P1, snap()) && count() === 1);
+
+  // before / after is only a view
+  const undoDisabled = $('btnRedo').disabled;
+  $('rtSkinBefore').click(); await sleep(600);
+  check('skin: Show before hides the retouching', same(P0, snap()) && $('rtSkinBefore').getAttribute('aria-pressed') === 'true' && count() === 1 && $('btnRedo').disabled === undoDisabled);
+  $('rtSkinBefore').click(); await sleep(600);
+  check('skin: and shows it again', same(P1, snap()));
+
+  for (const label of ['Tone smoothing', 'Texture refinement', 'Blemish reduction', 'Texture preservation', 'Strength']) {
+    const was = num('rtSkinSliders', label).value, start = snap();
+    await set('rtSkinSliders', label, label === 'Texture preservation' ? 0 : label === 'Strength' ? 30 : 100);
+    const changed = !same(start, snap());
+    await undo();
+    check('skin: ' + label + ' changes the picture and undoes', changed && num('rtSkinSliders', label).value === was && same(start, snap()), num('rtSkinSliders', label).value);
+  }
+  await set('rtSkinSliders', 'Tone smoothing', 90);
+  $('rtSkinSliders').querySelector('button[aria-label="Reset Tone smoothing"]').click(); await sleep(600);
+  check('skin: a single setting resets', num('rtSkinSliders', 'Tone smoothing').value === '40' && same(P1, snap()));
+  await set('rtSkinSliders', 'Blemish reduction', 90);
+  $('rtSkinDefaults').click(); await sleep(600);
+  check('skin: Reset settings restores all, keeps strokes', num('rtSkinSliders', 'Blemish reduction').value === '50' && num('rtSkinSliders', 'Strength').value === '70' && $('rtSkinProtect').checked && count() === 1);
+  await undo(); check('skin: reset is one undo step', num('rtSkinSliders', 'Blemish reduction').value === '90' && num('rtSkinSliders', 'Strength').value === '100');
+  await undo(); check('skin: undo back to the earlier settings', same(P1, snap()));
+
+  q('[data-paint="erase"]').click(); await paint();
+  check('skin: erase removes the retouching where painted', count() === 2 && amount(P0, snap()) < amount(P0, P1) * 0.35, amount(P0, snap()) + ' / ' + amount(P0, P1));
+  await undo(); q('[data-paint="add"]').click();
+
+  ev('pointerdown', W * 0.2, H / 4, { pointerType: 'touch' }); ev('pointermove', W * 0.8, H / 4, { pointerType: 'touch' }); await sleep(300);
+  ev('pointerdown', W * 0.5, H / 2, { pointerType: 'touch', pointerId: 2 }); await sleep(600);
+  ev('pointerup', 0, 0, { pointerType: 'touch' }, window); ev('pointerup', 0, 0, { pointerType: 'touch', pointerId: 2 }, window); await sleep(300);
+  check('skin: a second finger drops the stroke', count() === 1 && same(P1, snap()));
+  await paint({ pointerType: 'pen', pressure: 1 }, -H / 4); const hard = amount(P1, snap()); await undo();
+  await paint({ pointerType: 'pen', pressure: 0.2 }, -H / 4); const light = amount(P1, snap()); await undo();
+  check('skin: pen pressure lowers intensity', light > 0 && light < hard * 0.6, light + ' / ' + hard);
+
+  $('rtSkinClear').click(); await sleep(600);
+  check('skin: clear strokes', count() === 0 && same(P0, snap()) && $('rtSkinClear').disabled);
+  await undo(); check('skin: undo clear', count() === 1 && same(P1, snap()));
+
+  // export: same pipeline, and never the "before" view
+  const proto = window.HTMLCanvasElement.prototype, blob = proto.toBlob;
+  let exported = null;
+  $('rtSkinBefore').click(); await sleep(600);
+  $('btnExport').click(); await sleep(900);
+  check('skin: opening Export ends the before view', same(P1, snap()) && $('rtSkinBefore').getAttribute('aria-pressed') === 'false');
+  q('.format-btn[data-format="image/png"]').click(); await sleep(900);
+  // the first canvas encoded after pressing Export is the full render
+  proto.toBlob = function (cb, t) { exported = exported || (this._putImage && { data: this._putImage.data.slice(), w: this._putImage.width }); blob.call(this, cb, t); };
+  $('btnDoExport').click();
+  await until(() => exported, 8000, 'export'); await sleep(300); $('btnExportClose').click();
+  proto.toBlob = blob;
+  check('skin: export matches the retouched preview', exported.w === W && same(exported.data, P1), amount(exported.data, P1));
+  q('[data-tool="dodge"]').click(); await sleep(600);
+  check('skin: switching tool ends the before view and keeps strokes', same(P1, snap()) && $('rtSkinBox').hidden);
+  await paint();
+  check('skin: works together with dodge', !same(P1, snap()));
+  $('rtToneClear').click(); await sleep(600);
+  check('skin: clearing dodge keeps skin strokes', same(P1, snap()));
+  $('btnReset').click(); await sleep(700);
+  $('btnFlipH').click(); await sleep(900);
+  check('skin: header Reset removes it', same(P0, snap()) && count() === 0);
+  window.__texture = false;
+  $('btnReset').click(); await sleep(500);
   delete overlay.clientWidth; delete overlay.clientHeight;
 }
 
