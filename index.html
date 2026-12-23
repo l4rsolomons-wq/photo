@@ -290,7 +290,7 @@
     <section class="panel-view" id="panel-retouch">
       <div class="panel-head">
         <h2>Retouch</h2>
-        <button id="rtRemoveAll" class="mini-btn" title="Remove every retouch, selection, gradient and blur">Reset</button>
+        <button id="rtRemoveAll" class="mini-btn" title="Remove every retouch, selection, gradient, dodge, burn and blur">Reset</button>
       </div>
       <div class="rt-tools" role="group" aria-label="Retouching tools">
         <button type="button" class="ghost-btn rt-tool" data-tool="heal" title="Healing brush" aria-pressed="false">Heal</button>
@@ -298,6 +298,8 @@
         <button type="button" class="ghost-btn rt-tool" data-tool="select" title="Selective editing brush" aria-pressed="false">Select</button>
         <button type="button" class="ghost-btn rt-tool" data-tool="gradient" title="Linear and radial gradients" aria-pressed="false">Gradient</button>
         <button type="button" class="ghost-btn rt-tool" data-tool="focus" title="Focus and blur effects" aria-pressed="false">Blur</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="dodge" hidden title="Dodge: lighten by painting" aria-pressed="false">Dodge</button>
+        <button type="button" class="ghost-btn rt-tool" data-tool="burn" hidden title="Burn: darken by painting" aria-pressed="false">Burn</button>
       </div>
       <div class="rt-actions" id="rtActions" hidden>
         <button type="button" class="ghost-btn" id="rtUndo">Undo</button>
@@ -306,6 +308,19 @@
         <button type="button" class="ghost-btn success" id="rtDone" title="Keep the changes and put the tool away">Done</button>
       </div>
       <p class="panel-hint" id="rtHint"></p>
+
+      <div id="rtToneBox" hidden>
+        <div class="btn-row" role="group" aria-label="Tonal range">
+          <button type="button" class="ghost-btn grow" data-range="shadows">Shadows</button>
+          <button type="button" class="ghost-btn grow" data-range="midtones">Midtones</button>
+          <button type="button" class="ghost-btn grow" data-range="highlights">Highlights</button>
+        </div>
+        <div id="rtToneSliders"></div>
+        <label class="check-row"><input type="checkbox" id="rtPressure" checked> Pen pressure controls flow</label>
+        <p class="panel-hint" id="rtToneCount"></p>
+        <ul id="rtStrokes" aria-label="Dodge and Burn strokes, newest first"></ul>
+        <button type="button" class="ghost-btn wide" id="rtToneClear">Clear Dodge &amp; Burn</button>
+      </div>
 
       <div id="rtCloneBox" hidden>
         <button type="button" class="ghost-btn wide primary-ghost" id="rtSetSource">Set source</button>
@@ -815,6 +830,7 @@
 <script src="js/enhance.js"></script>
 <script src="js/resize.js"></script>
 <script src="js/studio.js"></script>
+<script src="js/dodgeburn.js"></script>
 <script src="js/retouch.js"></script>
 <script src="js/retouch-ui.js"></script>
 <script src="js/creative.js"></script>
