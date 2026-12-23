@@ -32,8 +32,13 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
-| **Preset library** | **115 real presets** in 10 categories: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
-| **Mobile & tablet** | Dedicated phone layout: bottom navigation, bottom-sheet panels, horizontally swipeable preset strip, large touch targets and slider thumbs, collapsible adjustment groups, full-screen preview (button or double-click), pinch-to-zoom, drag-to-pan when zoomed, double-tap fit/100%, safe-area insets, no horizontal overflow. Tablets get an adaptive intermediate layout. |
+| **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
+| **Creative Studio (v1.5)** | Text, layers, stickers, frames and a collage maker. See *Creative Studio* below. |
+| **Enhance (v1.3)** | Histogram-based Auto Enhance, 8 one-click profiles, 0–100% strength and 15 sliders with individual reset. See below. |
+| **Resize (v1.3)** | Size presets for WhatsApp, social media, desktop wallpapers and general use, custom width / height / percentage, five fit modes, three resampling qualities. See below. |
+| **Pro Looks (v1.2)** | **30 looks** in 5 categories: Pro Cinematic, Pro Portrait, Pro Film & Vintage, Pro Aesthetic, Pro Artistic. Built from local tone mapping and relighting, 3D-LUT tone curves with selective colour, bloom / halation / anamorphic flare, soft focus, film grain, dust, light leaks, skin-aware smoothing and painterly renderers (oil, brush strokes, watercolour, ink wash, gouache, chalk). |
+| **Preset library** | **145 presets** in 15 categories: the 30 Pro Looks above plus the 115 from v1.1, unchanged: Modern Digital Illustration (18), Painting (15, incl. Thick Brush, Palette Knife, Fine Art, Dreamy, Classical), Cinematic (10), Vintage & Retro (10), Portrait (10), Colour (10), Black & White (7), Creative Effects (10), Watercolor (10, incl. Ink & Watercolor), Artistic Filters (15: Pencil Sketch, Charcoal, Ink, Pastel, Colored Pencil, Crosshatch, Halftone Art, Pop Art, Duotone Art, Neon Illustration, Vintage Poster, Abstract Color, Dream Art, Soft Fantasy, Artistic Grain). Thumbnails are re-rendered locally from *your* photo (or the built-in sample) so you see the actual look before applying. |
+| **Mobile & tablet** | Up to 1024 px wide, tool panels are bottom sheets (portrait) or a side column (landscape) that sit beside the photo and never cover it. Every tool is on a bottom bar or side bar, with expand and close buttons on each sheet, a swipeable preset strip, 44 px controls, sliders that a vertical swipe scrolls past, pinch-to-zoom, pan, double-tap, full preview and safe-area insets. See *Screen sizes* below. |
 | **Offline & sharing** | Online/Offline indicator plus an "Offline ready ✓" chip once the service worker has cached the full app shell (HTML/CSS/JS incl. presets & worker, icons, manifest). New versions wait behind a banner — reloading is your choice, your session is never interrupted. On mobile, Export offers the native share sheet (Save to Photos/Files) with automatic download fallback. |
 | **Preset strength** | Every preset blends smoothly from 0% (original) to 100% (full effect). Switch presets freely — editing is non-destructive. |
 | **Manual adjustments** | 24 sliders, all live: Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks, Fade/Matte, Saturation, Vibrance, Temperature, Tint, Sharpness, Clarity, Blur, Noise, Grain, Vignette, Red/Green/Blue channels, Hue Shift, HSL Saturation, Colour Balance. Each has a numeric field and an individual reset. |
@@ -42,9 +47,111 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 | **Before / After** | Hold-to-compare button (or hold `Space`), draggable split-slider comparison, and side-by-side mode. The original is always intact. |
 | **My Presets** | Save any combination (base preset + strength + all sliders + effects) with your own name/category. Stored in `localStorage` on this device only. |
 | **Import** | JPEG, PNG, WebP, BMP via file picker, drag-and-drop anywhere, or paste from clipboard. Shows file name, dimensions and size. |
-| **Export** | JPEG / PNG / WebP at original resolution or 75/50/25%/custom width, with quality control and a custom file name. Re-rendered fresh at full resolution from your untouched original — never a screenshot. |
+| **Export** | JPEG / PNG / WebP with quality control, presets (Maximum Quality, High Quality, Balanced, Small File, WhatsApp Optimized), output size at 100/75/50/25%/custom width, custom file name, estimated and actual file size. Re-rendered from your untouched original — never a screenshot. |
 | **Undo / redo** | 60-step history for presets, sliders, crop, rotate and resets (`Ctrl+Z` / `Ctrl+Y`). |
 | **Extras** | Live RGB histogram, zoom fit/100%/slider steps, image info panel, keyboard shortcuts, responsive drawers for tablets/phones, printable sample photo generated in-code. |
+
+## Enhance, Resize and Export (v1.3)
+
+### Enhancement
+Runs **after crop and before the preset**, so it stacks with presets, filters
+and effects. It is separate from the Adjust panel, which styles the result.
+
+- **Auto Enhance** reads the luminance histogram (percentiles, spread, clipped
+  shadows / highlights), estimates the colour cast from near-neutral pixels and
+  measures colourfulness and the share of skin-coloured pixels. From that it
+  sets exposure, whites, blacks, shadows, highlights, contrast, white balance,
+  vibrance / saturation, clarity and sharpness. Corrections are capped, and
+  white balance and saturation are restrained on skin tones.
+- **Profiles:** Auto Enhance, Natural, Bright & Clear, HDR Style (single-image
+  tone compression, not multi-exposure HDR), Portrait, Landscape, Low-Light
+  Recovery, Sharpen Details.
+- **Algorithms:** highlight-safe exposure curve; shadows / highlights applied to
+  an edge-preserving base layer; guided-filter luminance plus chroma noise
+  reduction; local-contrast clarity; cored, halo-limited unsharp mask; vibrance
+  that protects saturated and skin colours.
+- Strength 0% is pixel-identical to the unenhanced photo.
+
+### Resizing
+
+| Group | Presets |
+|---|---|
+| WhatsApp | Profile 640×640, Profile HD 1080×1080, Group Icon 640×640, Chat Wallpaper 720×1280, Wallpaper HD 1080×1920, Status 1080×1920, Sharing Image (longest side ≤1600, keeps ratio) |
+| Social media | Instagram Square 1080×1080, Portrait 1080×1350, Story 1080×1920, Facebook Cover 851×315 |
+| Desktop wallpapers | 1280×720, 1920×1080, 2560×1440, 3840×2160 |
+| General | 640×480, 800×600, 1024×768, 1280×720, 1920×1080, custom |
+
+These are practical export sizes, **not official platform specifications**;
+apps may re-compress or re-crop.
+
+Fit modes: **Resize — maintain aspect ratio** (fits inside width × height),
+**Crop to fit** (target shape, never enlarges), **Fill and crop** (exact size),
+**Fit without cropping** (exact size, chosen background colour) and **Stretch**
+(warns about distortion; never a default). Profile presets show a circular crop
+preview; wallpaper and status presets show a device-style preview.
+
+Resampling: **Fast** (bilinear), **Balanced** (Catmull-Rom bicubic) or
+**High quality** (Lanczos-3 in linear light, default), with premultiplied alpha.
+Custom sizes are limited to 8192 px per side and 40 megapixels.
+
+The **estimated** file size is extrapolated from the preview; the **actual**
+size appears after *Measure* or an export.
+
+## Retouching and selective editing (v1.4)
+
+Open **Retouch** in the side rail or bottom bar. Undo, Redo, Cancel (discard
+this tool's changes) and Done are at the top of the panel; `Esc` cancels the
+stroke in progress.
+
+| Tool | What it does |
+|---|---|
+| **Healing brush** | Size, hardness, strength. Copies a nearby patch when its surroundings match closely; otherwise blends the surrounding colours and adds only fine grain. |
+| **Clone stamp** | Tap *Set source* (or Alt-click), then paint. Size, hardness, opacity, aligned / non-aligned, source crosshair. |
+| **Selective brush** | Paint or erase a selection (several allowed, each invertible), then exposure, brightness, contrast, saturation, temperature, tint, highlights, shadows, clarity, sharpness and blur. The selection stays editable. |
+| **Gradients** | Linear and radial: move, size, rotate, feather, invert, amount; editable at any time. |
+| **Focus & blur** | Gaussian, background (paint the subject to keep), radial focus, linear focus, tilt-shift; previewed live. |
+
+Order of processing: original → heal / clone → crop / rotate → enhance → preset
+→ adjustments → selections and gradients → focus blur → resize. Strokes are
+stored in original-photo pixels, so they stay attached through crop, rotate and
+resize, and the original is never modified.
+
+**Limits.** Healing is for small flaws: use a brush just larger than the mark.
+It does not remove large or complex objects, and an edge or pattern running
+through a flaw may come out soft (use the clone stamp there). There is no
+automatic subject detection, so background blur needs the subject painted.
+Clone and heal edits on very large photos take a second or two to apply.
+
+## Creative Studio (v1.5)
+
+Open **Create** in the left rail or bottom bar. Everything is drawn on your device; there are no downloaded fonts, sticker services or uploads.
+
+| Tool | What it does |
+|---|---|
+| **Text** | Any number of text boxes. Eight styles (Basic, Bold title, Elegant, Modern, Vintage, Neon, Shadowed, Outline), eight system font families, size, bold, italic, underline, strikethrough, alignment, line and letter spacing, colour, opacity, background, outline and shadow. |
+| **Stickers** | Built-in vector stickers in eight categories, with size, rotation, opacity, stretch and (where it applies) colour. |
+| **Frames** | Nine styles with thickness, colour, opacity, corner radius, inner spacing and background colour. |
+| **Collage** | Layouts for 2, 3, 4, 6 and 9 photos. Per cell: add, replace, remove, zoom, drag to reposition and background colour. Spacing, corner radius, shape and export size for the whole collage. |
+| **Layers** | Select, rename, hide, lock, duplicate, delete and reorder. |
+
+On the photo: drag to move, drag a corner to resize, drag the amber knob to rotate. Arrow keys nudge (Shift for 10×), Delete removes, Escape deselects.
+
+How it fits with the rest of the editor:
+
+- Creative items sit **on top of** the finished photo and are positioned relative to the output picture. Cropping or rotating the photo changes what is under them; they do not turn with it.
+- A frame enlarges the picture. If an exact resize size is set, the frame fits inside it.
+- A collage behaves as the photo: presets, adjustments, effects and retouching apply to the whole collage, not to single cells.
+- Undo/redo covers creative changes. Switching tools keeps them.
+- **Nothing creative is saved between sessions.** Export before closing or reloading. Saved looks under *Mine* store photo adjustments only.
+
+## Screen sizes
+
+| Screen | Layout |
+|---|---|
+| Phones, portrait (320–599 px) | Photo, one row of zoom/compare buttons, panel sheet, two-row tool bar |
+| Tablets, portrait (600–1024 px) | Same stack with a one-row tool bar; sliders in two columns |
+| Landscape, 560–1024 px | Tool bar and panel on the left, photo on the right |
+| Desktop (1025 px and wider) | Unchanged three-column editor |
 
 ## Sample photo
 
@@ -58,8 +165,16 @@ also generated from this scene until you load your own image.
 ```
 index.html          App shell (toolbar, rail, panels, workspace, inspector, modals)
 css/styles.css      Dark studio theme, responsive layout, no webfonts (offline-safe)
-js/presets.js       The 115-preset library: name, category, params + fx descriptors
+js/presets.js       The 145-preset library: name, category, params + fx descriptors
 js/worker.js        Off-thread preview renderer for heavy effects (same engine, main-thread fallback)
+js/looks.js         Pro Look renderers (DOM-free, resolution-independent)
+js/enhance.js       Histogram analysis and enhancement (DOM-free)
+js/resize.js        Size presets, fit layout and resampling (DOM-free)
+js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
+js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
+js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
+js/creative-ui.js   Creative Studio panel, selection handles, layer list
+js/studio.js        Enhance / Resize / Export panel controllers
 js/engine.js        Classical processing engine (pure, DOM-free, unit-testable)
 js/sample.js        Procedural sample photograph
 js/app.js           Controller: state, history, rendering pipeline, crop, compare,
@@ -80,6 +195,17 @@ memory; only parameters are stored. Rendering is two-stage:
 2. `stageAdjust` — per-pixel adjustments + grain/noise/vignette, then
    unsharp (sharpness/clarity), glow and blur. Cheap enough to run on
    every slider tick.
+
+**Pro Looks.** Each is a single recipe (`fx.look`) rendered by `js/looks.js`
+at the start of `stageFx`, then blended by preset strength, so 0% is exactly the
+original and sliders, filters and crop keep working on top. Radii and texture
+sizes are proportional to the image, which keeps thumbnails, preview and export
+consistent. Painterly looks analyse the image at a fixed working size, so very
+large exports are softer in fine detail than the source. Skin smoothing and
+flares are classical colour and brightness tests, not face or object detection:
+skin-coloured surfaces are softened too, and portrait lighting is placed by
+position in the frame. "CapCut-inspired" refers to the style families only; no
+third-party filters, LUTs or assets are included.
 
 Previews render at ≤1600 px (1100 px on phones, for fluid touch
 sliders); export re-runs both stages at full resolution. Heavy-effect
@@ -109,12 +235,15 @@ exports stay pristine.
 ## Tests
 
 ```bash
-npm test            # 516 engine checks: every one of the 115 presets
+npm test            # also tests/studio.test.js (enhancement and resizing)
+                    # plus tests/retouch.test.js and tests/creative.test.js
+                    # and tests/retouch.test.js (retouching);
+                    # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v2 cache,
+                    # worker answers correctly, SW audit (v4 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,
