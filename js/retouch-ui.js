@@ -8,7 +8,9 @@
     clone: { name: 'Clone stamp', hint: 'Tap “Set source” (or Alt-click) on the pixels to copy, then paint where they should go.' },
     select: { name: 'Selective brush', hint: 'Paint the area to change (shown in red), then move the sliders. Only the painted area changes, and you can keep refining it.' },
     gradient: { name: 'Gradients', hint: 'Add a linear or radial gradient. Drag the photo to move it; drag the round handles to resize or rotate.' },
-    focus: { name: 'Focus & blur', hint: 'Pick an effect. It previews straight away; press Done to keep it or Cancel to go back.' }
+    focus: { name: 'Focus & blur', hint: 'Pick an effect. It previews straight away; press Done to keep it or Cancel to go back.' },
+    dodge: { name: 'Dodge', hint: 'Paint to lighten. Range chooses which tones respond most. Lower the flow to build the effect up gradually.' },
+    burn: { name: 'Burn', hint: 'Paint to darken. Range chooses which tones respond most. Lower the flow to build the effect up gradually.' }
   };
   var FOCUS = {
     gaussian: { name: 'Gaussian', hint: 'Blurs the whole photo. Paint on the photo to blur only those areas.' },
@@ -28,9 +30,17 @@
 
     var tool = null, session = null, sel = { brush: null, linear: null, radial: null };
     var brushes = {};
+    var RANGE_NAMES = { shadows: 'Shadows', midtones: 'Midtones', highlights: 'Highlights' };
+    function isTone(name) { return name === 'dodge' || name === 'burn'; }
+    var picked = null, sizing = false, sizingTimer = 0;   // listed stroke being shown; brush size preview
     Object.keys(PAINT_DEFAULTS).forEach(function (k) {
       brushes[k] = { size: PAINT_DEFAULTS[k][0], hardness: PAINT_DEFAULTS[k][1], strength: PAINT_DEFAULTS[k][2] };
     });
+    // hardness is the inverse of the Softness slider
+    ['dodge', 'burn'].forEach(function (k) {
+      brushes[k] = { size: 60, hardness: 20, exposure: 50, flow: 50, range: 'midtones' };
+    });
+    var penPressure = true;
     var paintMode = 'add', adjusting = false;
     // the tint would hide the very effect being tuned, so only selections start with it
     var showMask = { select: true, gradient: false, focus: false };
@@ -141,6 +151,7 @@
       if (name === tool) return;
       app.prepareTool();
       tool = name;
+      picked = null;
       picking = name === 'clone' && !cloneSource;
       session = { retouch: RT.copy(retouch()) };
       paintMode = 'add';
@@ -148,7 +159,7 @@
     }
     function done() {
       cancelDrag();
-      tool = null; session = null; picking = false; hover = null;
+      tool = null; session = null; picking = false; hover = null; picked = null; sizing = false;
       sync();
     }
     function cancel() {
@@ -164,7 +175,7 @@
     /* ---------------- pointer handling ---------------- */
     var pointers = {};
     function paintBrush() {
-      if (tool === 'heal' || tool === 'clone' || tool === 'select') return brushes[tool];
+      if (tool === 'heal' || tool === 'clone' || tool === 'select' || isTone(tool)) return brushes[tool];
       var f = retouch().focus;
       if (tool === 'focus' && f && (f.type === 'gaussian' || f.type === 'background')) return brushes.focus;
       return null;
@@ -202,6 +213,7 @@
       if (Object.keys(pointers).length > 1) { cancelDrag(); return; }
       e.preventDefault();
       app.compareOff();
+      sizing = false; picked = null;
       var p = toPhoto(e.clientX, e.clientY), b = paintBrush();
       hover = p;
       if (tool === 'clone' && (picking || e.altKey || !cloneSource)) {
@@ -210,7 +222,12 @@
         app.toast('Source set — now paint where the copy should go');
         return;
       }
-      if (b) {
+      if (isTone(tool)) {
+        var live = { id: newId('D'), tool: tool, range: b.range, pts: [point(p, e)], r: brushRadius(b),
+          h: b.hardness / 100, e: b.exposure / 100, f: b.flow / 100 };
+        drag = { kind: 'tone', id: e.pointerId, stroke: live };
+        app.requestRender();
+      } else if (b) {
         var stroke = { pts: [round(p)], r: brushRadius(b), h: b.hardness / 100, s: b.strength / 100 };
         if (tool === 'clone') {
           var off = (aligned && cloneOffset) ? cloneOffset : [cloneSource[0] - stroke.pts[0][0], cloneSource[1] - stroke.pts[0][1]];
@@ -244,10 +261,24 @@
         if (drag.kind === 'stroke') {
           var pts = drag.stroke.pts, last = pts[pts.length - 1];
           if (Math.hypot(p[0] - last[0], p[1] - last[1]) >= Math.max(0.5, drag.stroke.r * 0.18)) pts.push(round(p));
+        } else if (drag.kind === 'tone') {
+          var line = drag.stroke.pts, end = line[line.length - 1];
+          if (Math.hypot(p[0] - end[0], p[1] - end[1]) >= Math.max(0.5, drag.stroke.r * 0.18)) {
+            line.push(point(p, e));
+            app.requestRender();                 // the effect shows while painting
+          }
         } else moveShape(p);
       }
       drawSoon();
     });
+
+    /* Only a pen reports pressure worth using: a mouse is always 0.5 and finger
+       values differ wildly between devices. Everything else paints at full flow. */
+    function point(p, e) {
+      var q = round(p);
+      if (penPressure && e.pointerType === 'pen' && e.pressure > 0) q.push(Math.round(Math.max(0.05, Math.min(1, e.pressure)) * 100) / 100);
+      return q;
+    }
 
     function moveShape(p) {
       var s = shape(), a = drag.start;
@@ -299,11 +330,13 @@
       drag = null;
       if (e.type === 'pointercancel') { restore(d); return; }
       if (d.kind === 'stroke') commitStroke(d.stroke);
+      else if (d.kind === 'tone') edit(function () { retouch().db = retouch().db.concat([d.stroke]); });
       else if (d.moved) { app.recordHistory(d.before); app.afterEdit(); }
       if (e.pointerType === 'touch') hover = null;
       draw();
     }
     function restore(d) {
+      if (d.kind === 'tone') app.requestRender();    // take the unfinished stroke off the photo
       if (d.kind === 'shape' && d.moved) {
         var s = shape();
         if (s) for (var k in d.start) s[k] = d.start[k];
@@ -450,10 +483,22 @@
       ctx.restore();
     }
 
+    /* the listed stroke under the pointer or focus, traced on the photo */
+    function drawPicked() {
+      if (!isTone(tool) || !picked) return;
+      var s = retouch().db.filter(function (x) { return x.id === picked; })[0];
+      if (!s) return;
+      path(s.pts.length > 1 ? s.pts : [s.pts[0], [s.pts[0][0] + 0.01, s.pts[0][1]]]);
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineWidth = s.r * 2 * viewScale(); ctx.strokeStyle = 'rgba(242,178,100,.5)'; ctx.stroke();
+    }
+
     function drawCursor() {
       var b = paintBrush();
-      if (b && hover) {
-        var v = toView(hover[0], hover[1]), r = brushRadius(b) * viewScale();
+      var T = frame().T;
+      var at = sizing && b ? T.toSource(T.w / 2, T.h / 2) : hover;   // sliders on touch screens: show the brush mid-photo
+      if (b && at) {
+        var v = toView(at[0], at[1]), r = brushRadius(b) * viewScale();
         ring(v[0], v[1], r); outlined(1.2);
         var inner = r * b.hardness / 100;
         if (inner > 3 && inner < r - 2) { ctx.setLineDash([3, 4]); ring(v[0], v[1], inner); outlined(0.8); ctx.setLineDash([]); }
@@ -493,6 +538,7 @@
       drawMask();
       drawStroke();
       drawShape();
+      drawPicked();
       drawCursor();
     }
 
@@ -515,6 +561,64 @@
     brushSlider('Strength', 'strength', 1, 100);
     // brush settings are preferences, not edits: their reset buttons stay out of history
     $('rtBrushSliders').querySelectorAll('.adj-reset').forEach(function (b) { b.hidden = true; });
+
+    function previewBrush() {
+      sizing = true;
+      clearTimeout(sizingTimer);
+      sizingTimer = setTimeout(function () { sizing = false; draw(); }, 1200);
+      draw();
+    }
+    function toneSlider(label, min, max, def, get, set) {
+      slider('rtToneSliders', {
+        label: label, min: min, max: max, def: def,
+        get: function () { return get(brushes[isTone(tool) ? tool : 'dodge']); },
+        set: function (v) { if (isTone(tool)) { set(brushes[tool], v); previewBrush(); } }
+      });
+    }
+    toneSlider('Brush size', 2, 250, 60, function (b) { return b.size; }, function (b, v) { b.size = v; });
+    toneSlider('Softness', 0, 100, 80, function (b) { return 100 - b.hardness; }, function (b, v) { b.hardness = 100 - v; });
+    toneSlider('Exposure', 1, 100, 50, function (b) { return b.exposure; }, function (b, v) { b.exposure = v; });
+    toneSlider('Flow', 1, 100, 50, function (b) { return b.flow; }, function (b, v) { b.flow = v; });
+    $('rtToneSliders').querySelectorAll('.adj-reset').forEach(function (b) { b.hidden = true; });
+    document.querySelectorAll('[data-range]').forEach(function (b) {
+      b.addEventListener('click', function () { if (isTone(tool)) { brushes[tool].range = b.dataset.range; syncPanel(); } });
+    });
+    $('rtPressure').addEventListener('change', function () { penPressure = this.checked; });
+    function removeStrokes(keep, message) {
+      cancelDrag();
+      picked = null;
+      edit(function () { retouch().db = keep; });
+      app.toast(message);
+    }
+    $('rtToneClear').addEventListener('click', function () {
+      if (retouch().db.length) removeStrokes([], 'Dodge & Burn cleared (Undo brings it back)');
+    });
+    function strokeList() {
+      var list = $('rtStrokes'), db = retouch().db;
+      var key = db.map(function (s) { return s.id; }).join();
+      $('rtToneCount').textContent = db.length ? 'Strokes (' + db.length + ')' : 'No Dodge or Burn strokes yet.';
+      $('rtToneClear').disabled = !db.length;
+      if (list.dataset.key === key) return;
+      list.dataset.key = key;
+      list.textContent = '';
+      db.slice().reverse().forEach(function (s, i) {
+        var n = db.length - i;
+        var text = n + '. ' + TOOLS[s.tool].name + ' · ' + RANGE_NAMES[s.range] + ' · ' + Math.round(s.e * 100) + '%';
+        var li = document.createElement('li'), name = document.createElement('span'), del = document.createElement('button');
+        name.textContent = text;
+        del.type = 'button'; del.className = 'ghost-btn danger-hover'; del.textContent = '✕';
+        del.title = 'Remove this stroke'; del.setAttribute('aria-label', 'Remove stroke ' + text);
+        del.addEventListener('click', function () {
+          removeStrokes(retouch().db.filter(function (x) { return x.id !== s.id; }), 'Stroke removed (Undo brings it back)');
+        });
+        function show() { picked = s.id; draw(); }
+        function hide() { if (picked === s.id) { picked = null; draw(); } }
+        li.addEventListener('pointerenter', show); li.addEventListener('pointerleave', hide);
+        del.addEventListener('focus', show); del.addEventListener('blur', hide);
+        li.appendChild(name); li.appendChild(del);
+        list.appendChild(li);
+      });
+    }
 
     var adjRows = {};
     RT.ADJUSTMENTS.forEach(function (d) {
@@ -587,6 +691,7 @@
 
     document.querySelectorAll('[data-tool]').forEach(function (b) {
       b.addEventListener('click', function () { activate(b.dataset.tool); });
+      b.hidden = false;   // dodge and burn start hidden: an older cached script cannot run them
     });
     document.querySelectorAll('[data-paint]').forEach(function (b) {
       b.addEventListener('click', function () { paintMode = b.dataset.paint; syncPanel(); });
@@ -659,13 +764,20 @@
       });
       $('rtHint').textContent = !tool ? 'Choose a tool. Your original photo is never changed.'
         : (tool === 'focus' && f ? FOCUS[f.type].hint : TOOLS[tool].hint);
-      chip.textContent = tool ? (picking ? 'Clone stamp: tap the source' : TOOLS[tool].name) : '';
+      chip.textContent = tool ? (picking ? 'Clone stamp: tap the source' : TOOLS[tool].name + (isTone(tool) ? ' · ' + RANGE_NAMES[brushes[tool].range] : '')) : '';
       show('rtActions', !!tool);
       show('rtCloneBox', tool === 'clone');
       show('rtSelectBox', tool === 'select');
       show('rtGradientBox', tool === 'gradient');
       show('rtFocusBox', tool === 'focus');
-      show('rtBrushBox', painting);
+      show('rtBrushBox', painting && !isTone(tool));
+      show('rtToneBox', isTone(tool));
+      document.querySelectorAll('[data-range]').forEach(function (b) {
+        var on = isTone(tool) && b.dataset.range === brushes[tool].range;
+        b.classList.toggle('toggle-on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      strokeList();
       show('rtPaintBox', tool === 'select' || (tool === 'focus' && painting));
       show('rtLayerBox', (tool === 'select' || tool === 'gradient') && !!layer);
       show('rtShapeBox', !!shape());
@@ -730,7 +842,7 @@
     /* A new photo: forget everything tied to the old one. */
     function reset() {
       drag = null; cloneSource = null; cloneOffset = null; maskImage = null;
-      tool = null; session = null; picking = false; hover = null;
+      tool = null; session = null; picking = false; hover = null; picked = null; sizing = false;
       sel = { brush: null, linear: null, radial: null };
       refresh();
     }
@@ -739,7 +851,8 @@
     return {
       activate: activate, done: done, cancel: cancel, reset: reset,
       sync: refresh, draw: draw, cancelDrag: cancelDrag,
-      tool: function () { return tool; }
+      tool: function () { return tool; },
+      liveStroke: function () { return drag && drag.kind === 'tone' ? drag.stroke : null; }
     };
   }
 

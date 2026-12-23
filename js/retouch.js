@@ -5,7 +5,8 @@
    attached to the picture through crop, rotate, flip and resize.
 
      original -> heal/clone -> crop/rotate -> enhance -> preset -> adjustments
-              -> selections & gradients -> focus blur -> output framing */
+              -> selections & gradients -> dodge & burn -> focus blur
+              -> output framing */
 (function (global) {
   'use strict';
 
@@ -28,13 +29,14 @@
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function smooth(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
-  function empty() { return { ops: [], layers: [], focus: null }; }
+  function empty() { return { ops: [], layers: [], focus: null, db: [] }; }
 
   /* Strokes and operations are never changed once committed, so history
      snapshots share them and copy only the containers. */
   function copy(r) {
     return {
       ops: r.ops.slice(),
+      db: (r.db || []).slice(),       // dodge & burn strokes
       layers: r.layers.map(function (l) {
         var out = {};
         for (var k in l) out[k] = l[k];
@@ -66,9 +68,10 @@
     return f.type !== 'background' || f.strokes.some(function (s) { return !s.erase; });
   }
   function isActive(r) {
-    return !!r && (r.ops.length > 0 || r.layers.some(layerActive) || focusActive(r.focus));
+    return !!r && (r.ops.length > 0 || hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus));
   }
-  function hasLocal(r) { return !!r && (r.layers.some(layerActive) || focusActive(r.focus)); }
+  function hasDodgeBurn(r) { return !!(r.db && r.db.length); }
+  function hasLocal(r) { return !!r && (hasDodgeBurn(r) || r.layers.some(layerActive) || focusActive(r.focus)); }
 
   /* ---------------- coordinates ---------------- */
   /* Maps original-photo pixels <-> pixels of the image being processed.
@@ -362,6 +365,7 @@
       used[key] = mask;
       applyLayer(out, layer, mask, T, engine);
     });
+    if (hasDodgeBurn(retouch)) global.PhotoDodgeBurn.apply(out, retouch.db, T, cache, used);
     if (focusActive(retouch.focus)) applyFocus(out, retouch.focus, T);
     if (cache) {
       Object.keys(cache).forEach(function (k) { delete cache[k]; });

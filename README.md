@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Dodge & Burn (v1.7)** | Paint to lighten or darken shadows, midtones or highlights. See *Dodge and Burn* below. |
 | **RGB Curves (v1.6)** | Combined, red, green and blue tone curves with a touch-friendly editor. See *RGB Curves* below. |
 | **Retouch (v1.4)** | Healing brush, clone stamp, selective-editing brush, linear and radial gradients, and focus & blur. See *Retouching and selective editing* below. |
 | **Creative Studio (v1.5)** | Text, layers, stickers, frames and a collage maker. See *Creative Studio* below. |
@@ -156,6 +157,25 @@ Open **Adjust** and switch from **Sliders** to **Curves**.
 - Curves run after the presets, sliders and effects, and before retouching: the RGB curve first, then each channel curve. Preview, thumbnails and export use the same function.
 - Looks saved under *Mine* include curves. Applying a look saved before v1.6 gives straight curves. Curves are not kept between sessions unless saved in a look.
 
+## Dodge and Burn (v1.7)
+
+Open **Retouch** and choose **Dodge** (lighten) or **Burn** (darken), then paint on the photo.
+
+| Control | What it does |
+|---|---|
+| **Shadows / Midtones / Highlights** | Which tones respond most. Each is a smooth curve, so neighbouring tones change a little too. |
+| **Brush size, Softness** | Size relative to the photo, and how far the edge feathers. |
+| **Exposure** | The most one stroke can change. |
+| **Flow** | How quickly paint builds up towards that. Going over an area again, or adding strokes, builds further, never past the full-strength curve. |
+| **Pen pressure** | With a pen, pressure scales the flow. Mouse and finger paint at the set flow. |
+
+- The effect shows while you paint. Dodge and Burn remember their own settings.
+- Each stroke is listed with a remove button; **Clear Dodge & Burn** removes them all. **Undo/redo** covers every step, **Cancel** drops what this tool session added.
+- Non-destructive: only strokes are stored, in original-photo positions, so they follow crop, rotate and resize.
+- Black stays black and white stays white, so a burn cannot recover or grey a blown-out area.
+- Runs after presets, sliders, curves, selections and gradients, and before focus blur. Preview and export use the same code.
+- Like other retouching, strokes are not saved in *Mine* looks or between sessions.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -184,6 +204,7 @@ js/enhance.js       Histogram analysis and enhancement (DOM-free)
 js/resize.js        Size presets, fit layout and resampling (DOM-free)
 js/curves.js        RGB curve model and lookup tables (DOM-free)
 js/curves-ui.js     Curve editor: graph, channels, pointer and keyboard editing
+js/dodgeburn.js     Dodge & Burn strokes and tone curves (DOM-free)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
@@ -252,12 +273,13 @@ exports stay pristine.
 npm test            # also tests/studio.test.js (enhancement and resizing)
                     # plus tests/retouch.test.js and tests/creative.test.js
                     # and tests/curves.test.js (RGB curves);
+                    # and tests/dodgeburn.test.js (Dodge & Burn);
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v9 cache,
+                    # worker answers correctly, SW audit (v10 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

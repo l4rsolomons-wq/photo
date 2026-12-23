@@ -775,6 +775,123 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('cancel puts the tool away', $('toolOverlay').hidden);
 }
 
+// --- v1.7 Dodge & Burn ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  const overlay = $('toolOverlay');
+  $('btnReset').click(); await sleep(500);
+  q('.rail-btn[data-panel="retouch"]').click();
+  const canvas = $('editCanvas'), W = canvas.width, H = canvas.height;
+  overlay.getBoundingClientRect = () => ({ left: 0, top: 0, right: W, bottom: H, width: W, height: H, x: 0, y: 0 });
+  Object.defineProperty(overlay, 'clientWidth', { configurable: true, value: W });
+  Object.defineProperty(overlay, 'clientHeight', { configurable: true, value: H });
+  const ev = (type, x, y, extra, target) => {
+    const e = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    const o = Object.assign({ pointerId: 1, pointerType: 'mouse', pressure: 0.5 }, extra);
+    for (const k in o) Object.defineProperty(e, k, { value: o[k] });
+    (target || overlay).dispatchEvent(e);
+  };
+  const y0 = H / 2 | 0, x0 = W / 3 | 0, x1 = W * 2 / 3 | 0;
+  const paint = async (extra, dy = 0) => {
+    ev('pointerdown', x0, y0 + dy, extra);
+    for (let i = 1; i <= 6; i++) ev('pointermove', x0 + (x1 - x0) * i / 6, y0 + dy, extra);
+    ev('pointerup', x1, y0 + dy, extra, window); await sleep(350);
+  };
+  const snap = () => canvas._putImage.data.slice();
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  // total brightness change, and the change at one point
+  const shift = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) n += b[i] + b[i + 1] + b[i + 2] - a[i] - a[i + 1] - a[i + 2]; return n; };
+  const rows = () => document.querySelectorAll('#rtStrokes li').length;
+  const undo = async () => { $('btnUndo').click(); await sleep(350); };
+  const redo = async () => { $('btnRedo').click(); await sleep(350); };
+  const slide = (label, v) => { const n = $('rtToneSliders').querySelector('input[aria-label="' + label + ' value"]'); n.value = v; n.dispatchEvent(new window.Event('change', { bubbles: true })); };
+  const range = r => q('[data-range="' + r + '"]').click();
+  const P0 = snap();
+
+  check('dodge & burn: two new tools beside the old ones', [...document.querySelectorAll('.rt-tool')].map(b => b.textContent).join() === 'Heal,Clone,Select,Gradient,Blur,Dodge,Burn');
+  check('dodge & burn: controls hidden until chosen', $('rtToneBox').hidden);
+  q('[data-tool="dodge"]').click(); await sleep(100);
+  check('dodge: controls shown', !$('rtToneBox').hidden && !overlay.hidden && $('rtBrushBox').hidden && $('toolChip').textContent === 'Dodge · Midtones');
+  check('dodge & burn: size, softness, exposure and flow', [...$('rtToneSliders').querySelectorAll('input[type=range]')].map(i => i.getAttribute('aria-label')).join() === 'Brush size,Softness,Exposure,Flow');
+  check('dodge & burn: three tonal ranges', [...document.querySelectorAll('[data-range]')].map(b => b.textContent).join() === 'Shadows,Midtones,Highlights');
+  check('dodge & burn: nothing to clear yet', $('rtToneClear').disabled && rows() === 0);
+  const undoWas = $('btnUndo').disabled;
+  slide('Exposure', 80); slide('Flow', 100); slide('Brush size', 120);
+  check('dodge & burn: brush settings are not undo steps', $('btnUndo').disabled === undoWas);
+
+  // live while painting, committed on release
+  ev('pointerdown', x0, y0); ev('pointermove', x1, y0); await sleep(300);
+  const live = snap();
+  check('dodge: the effect shows during the stroke', shift(P0, live) > 0 && rows() === 0);
+  ev('pointerup', x1, y0, {}, window); await sleep(350);
+  const P1 = snap();
+  check('dodge: release keeps the same pixels and lists the stroke', same(live, P1) && rows() === 1 && /Dodge · Midtones · 80%/.test($('rtStrokes').textContent));
+  await undo();
+  check('dodge: undo', same(P0, snap()) && rows() === 0);
+  await redo();
+  check('dodge: redo', same(P1, snap()) && rows() === 1);
+
+  q('[data-tool="burn"]').click(); range('shadows'); await sleep(100);
+  check('burn: own range and settings', $('toolChip').textContent === 'Burn · Shadows' && $('rtToneSliders').querySelector('input[aria-label="Exposure value"]').value === '50');
+  await paint({}, 60);
+  const P2 = snap();
+  check('burn: darkens', shift(P1, P2) < 0 && rows() === 2 && /Burn · Shadows · 50%/.test($('rtStrokes').textContent));
+
+  // a second finger or a cancelled pointer leaves no stroke behind
+  ev('pointerdown', x0, y0 - 60, { pointerType: 'touch' }); ev('pointermove', x1, y0 - 60, { pointerType: 'touch' }); await sleep(200);
+  ev('pointerdown', x1, y0, { pointerType: 'touch', pointerId: 2 }); await sleep(300);
+  ev('pointerup', x1, y0, { pointerType: 'touch' }, window); ev('pointerup', x1, y0, { pointerType: 'touch', pointerId: 2 }, window); await sleep(200);
+  check('burn: a second finger drops the stroke', rows() === 2 && same(P2, snap()));
+  ev('pointerdown', x0, y0 - 60); ev('pointermove', x1, y0 - 60); await sleep(200);
+  ev('pointercancel', x1, y0 - 60, {}, window); await sleep(350);
+  check('burn: pointercancel drops the stroke', rows() === 2 && same(P2, snap()));
+
+  // pen pressure
+  await paint({ pointerType: 'pen', pressure: 1 }, -60); const hard = shift(P2, snap()); await undo();
+  await paint({ pointerType: 'pen', pressure: 0.15 }, -60); const light = shift(P2, snap()); await undo();
+  await paint({ pointerType: 'touch', pressure: 0.15 }, -60); const finger = shift(P2, snap()); await undo();
+  check('dodge & burn: a light pen press paints less', light < 0 && light > hard * 0.7, hard + ' ' + light);
+  check('dodge & burn: finger pressure is ignored', finger === hard, hard + ' ' + finger);
+  $('rtPressure').click();
+  await paint({ pointerType: 'pen', pressure: 0.15 }, -60);
+  check('dodge & burn: pressure can be turned off', shift(P2, snap()) === hard);
+  await undo(); $('rtPressure').click();
+
+  // individual and complete reset
+  const del = () => [...document.querySelectorAll('#rtStrokes li button')];
+  del()[1].click(); await sleep(350);              // the older (dodge) stroke
+  check('dodge & burn: one stroke can be removed', rows() === 1 && /Burn/.test($('rtStrokes').textContent) && shift(P0, snap()) < 0);
+  await undo();
+  check('dodge & burn: undo brings it back', rows() === 2 && same(P2, snap()));
+  $('rtToneClear').click(); await sleep(350);
+  check('dodge & burn: clear removes every stroke', rows() === 0 && same(P0, snap()));
+  await undo();
+  check('dodge & burn: clear is one undo step', rows() === 2 && same(P2, snap()));
+  $('rtCancel').click(); await sleep(350);
+  check('dodge & burn: Cancel drops only what this tool session added', rows() === 1 && overlay.hidden);
+  await undo();
+
+  // export runs the same processing
+  const proto = window.HTMLCanvasElement.prototype, blob = proto.toBlob;
+  let exported = null;
+  proto.toBlob = function (cb, t) { exported = this._putImage && { data: this._putImage.data.slice(), w: this._putImage.width }; blob.call(this, cb, t); };
+  $('btnExport').click(); await sleep(200); q('.format-btn[data-format="image/png"]').click(); $('btnDoExport').click();
+  await until(() => exported, 8000, 'export'); await sleep(200); $('btnExportClose').click();
+  proto.toBlob = blob;
+  check('dodge & burn: export matches the preview', exported.w === W && same(exported.data, snap()), exported.w + ' ' + W);
+
+  // together with curves and the other retouch tools
+  q('[data-tool="heal"]').click(); await sleep(100);
+  check('dodge & burn: strokes stay while using other tools', same(P2, snap()) && $('rtToneBox').hidden);
+  $('rtRemoveAll').click(); await sleep(350);
+  check('dodge & burn: panel Reset removes them too', same(P0, snap()));
+  await undo();
+  $('btnReset').click(); await sleep(500);
+  check('dodge & burn: header Reset removes them', same(P0, snap()) && rows() === 0);
+  delete overlay.clientWidth; delete overlay.clientHeight;
+}
+
 // --- v1.5 Creative Studio ---
 {
   const $ = id => document.getElementById(id);

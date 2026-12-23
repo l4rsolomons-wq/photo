@@ -449,11 +449,20 @@
   function transformFor(region, w, h) {
     return RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, state.cropMode, region, w, h);
   }
+  /* the retouching to show: includes a dodge/burn stroke still being painted */
+  function localEdits() {
+    var live = retouchUI && retouchUI.liveStroke();
+    if (!live) return state.retouch;
+    var r = {}, k;
+    for (k in state.retouch) r[k] = state.retouch[k];
+    r.db = r.db.concat([live]);
+    return r;
+  }
   function drawRenderResult(result, frame) {
     var T = transformFor(frame.region, result.width, result.height);
     lastFrame = { T: T, layout: frame.layout, region: frame.region };
     // curves come after the (possibly cached) render, so dragging a point is cheap
-    var local = RT.applyLocal(C.apply(result, state.curves), state.retouch, T, E, maskCache);
+    var local = RT.applyLocal(C.apply(result, state.curves), localEdits(), T, E, maskCache);
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -676,7 +685,9 @@
     // local edits are applied on top, so dragging their sliders reuses this render
     var renderKey = [smoothKey, info.id, JSON.stringify(info.engine), state.strength,
       JSON.stringify(state.manual), JSON.stringify(state.fx)].join('|');
-    var photoKey = renderKey + JSON.stringify([state.curves, state.retouch.layers, state.retouch.focus]) + state.resample;
+    var local = localEdits();
+    var photoKey = renderKey + JSON.stringify([state.curves, local.layers, local.focus,
+      local.db.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
       workerToken++;
