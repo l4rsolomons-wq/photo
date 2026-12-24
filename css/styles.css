@@ -525,6 +525,16 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 
 .sheet-only,.sheet-tools,.view-extra{display:none}
 
+/* ---------- v2.0 Background Studio + Silhouette Creator ---------- */
+#sceneOverlay{position:absolute;z-index:8;touch-action:none;cursor:default}
+#panel-backdrop .adj-row label,#panel-silhouette .adj-row label{white-space:normal;overflow:visible;line-height:1.25}
+.scene-grid{display:grid;gap:6px;margin:8px 0}
+.scene-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scene-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.scene-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.scene-grid .ghost-btn{min-width:0;padding-left:2px;padding-right:2px;font-size:12px}
+.scene-grid .ghost-btn.active{border-color:var(--accent);background:#24314a;color:#bcd6ff}
+
 /* ---------- v1.4 retouching ---------- */
 #toolOverlay{position:absolute;z-index:8;touch-action:none;cursor:crosshair}
 #toolOverlay[hidden],#toolChip[hidden]{display:none}
@@ -656,7 +666,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 
   /* bottom bar: every tool visible, two rows on phones */
   #mobileNav{
-    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;flex:none;z-index:65;
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;flex:none;z-index:65;
     background:var(--panel);border-top:1px solid var(--border);
     padding:3px 4px calc(3px + env(safe-area-inset-bottom));
   }
@@ -699,7 +709,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   .aspect-btn{font-size:11px;padding:6px 0;justify-content:center}
 }
 @media (min-width:600px) and (max-width:1024px) and (max-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(12,minmax(0,1fr))}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
   .profile-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   #adjustGroups .adj-group-body,#enhanceSliders,#fxSliders{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;align-content:start}
   #adjustGroups .adj-group-body.collapsed{display:none}
@@ -712,6 +722,18 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 /* small landscape phones: the brand text would run under the Open button */
 @media (max-width:760px){
   #toolbar .brand-text,#toolbar .badge-offline{display:none}
+}
+
+@media (min-width:700px) and (max-width:1024px) and (max-aspect-ratio:13/10){
+  #mobileNav{grid-template-columns:repeat(14,minmax(0,1fr))}
+}
+@media (max-width:399px){
+  #mobileNav{gap:2px 0;padding-left:1px;padding-right:1px}
+  .mnav-btn{font-size:9.5px}
+  .mnav-btn span{letter-spacing:-.02em}
+}
+@media (max-width:359px){
+  .mnav-btn{font-size:8.5px}
 }
 
 /* narrow phones: all eight toolbar buttons stay on screen */

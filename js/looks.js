@@ -710,7 +710,14 @@
   function apply(data, w, h, look) {
     var d = new Uint8ClampedArray(data);
     if (look.skin) applySkin(d, w, h, look.skin);
-    if (look.paint) PAINTERS[look.paint.type](d, w, h, look.paint);
+    if (look.paint && look.paintMix == null) PAINTERS[look.paint.type](d, w, h, look.paint);
+    else if (look.paint) {                     // a partial paint layer keeps photographic detail
+      var painted = new Uint8ClampedArray(d);
+      PAINTERS[look.paint.type](painted, w, h, look.paint);
+      for (var i = 0; i < d.length; i += 4) {
+        for (var c = 0; c < 3; c++) d[i + c] += (painted[i + c] - d[i + c]) * look.paintMix;
+      }
+    }
     if (look.local) applyLocal(d, w, h, look.local);
     if (look.grade) applyGrade(d, look.grade);
     if (look.light) applyLight(d, w, h, look.light);

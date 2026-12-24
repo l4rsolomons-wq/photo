@@ -49,6 +49,7 @@
     resize: null,              // null = keep size, else {preset,width,height,mode,px,py,bg,lock}
     resample: 'high',          // fast | balanced | high (preference, not history)
     retouch: RT.empty(),
+    scene: window.PhotoScene.empty(),   // subject selection, background, silhouette
     creative: { layers: [], collage: null },       // heal/clone strokes, selections, gradients, focus blur
     compareMode: 'off',        // off | split | side
     splitPos: 50,
@@ -70,6 +71,11 @@
   var creativeUI = null;      // Creative Studio panel and overlay (js/creative-ui.js)
   var curvesUI = null;        // curve editor in the Adjust panel (js/curves-ui.js)
   var hslUI = null;           // colour mixer in the Adjust panel (js/hsl-ui.js)
+  var sceneUI = null;         // Background Studio + Silhouette Creator (js/scene-ui.js)
+  var PSc = window.PhotoScene;
+  var maskStore = [];         // the last few subject masks, by strokes
+  var alphaStore = { key: null, data: null };
+  var backdrops = {}, backdropSized = {};       // chosen background pictures
   var basePhoto = null;       // finished photo pixels, before frame / text / stickers
   var basePlain = null;       // the same framing without edits (compare "before")
   var placement = null;       // where the photo sits inside the finished picture
@@ -142,6 +148,7 @@
       curves: C.copy(state.curves),
       hsl: H.copy(state.hsl),
       retouch: RT.copy(state.retouch),
+      scene: PSc.copy(state.scene),
       creative: copyCreative(state.creative)
     };
   }
@@ -192,6 +199,7 @@
     state.curves = C.copy(s.curves);
     state.hsl = H.copy(s.hsl);
     state.retouch = RT.copy(s.retouch);
+    state.scene = PSc.copy(s.scene);
     state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
     syncSource();
@@ -266,7 +274,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
+    if (En.isActive(state.enhance) || state.resize || PSc.isActive(state.scene) || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -470,13 +478,65 @@
     if (before) { r.skin = RT.copy(r).skin; r.skin.strokes = []; }
     return r;
   }
+  /* ---------------- portrait scene (subject selection) ---------------- */
+  /* The mask is worked out once from a small copy of the original photo, then
+     shared by the preview, Accurate Preview and export. */
+  function sceneMask() {
+    if (!srcCanvas || !PSc.selected(state.scene)) return null;
+    var key = state.image.id + '|' + PSc.maskKey(state.scene);
+    for (var i = 0; i < maskStore.length; i++) if (maskStore[i].key === key) return maskStore[i].mask;
+    var k = Math.min(1, window.PhotoMatte.ANALYSIS / Math.max(srcCanvas.width, srcCanvas.height));
+    var small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(srcCanvas.width * k));
+    small.height = Math.max(1, Math.round(srcCanvas.height * k));
+    var g = small.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(srcCanvas, 0, 0, small.width, small.height);
+    var mask = window.PhotoMatte.segment(g.getImageData(0, 0, small.width, small.height), state.scene.strokes,
+      small.width / srcCanvas.width, state.scene.edge.fill);
+    maskStore.unshift({ key: key, mask: mask });
+    maskStore.length = Math.min(maskStore.length, 6);
+    return mask;
+  }
+  /* the matte over the preview picture now on screen */
+  function sceneAlpha() {
+    var f = lastFrame;
+    if (!f || !f.guide || !PSc.selected(state.scene)) return null;
+    var key = [state.image.id, f.guideKey, PSc.maskKey(state.scene), JSON.stringify(state.scene.edge)].join('|');
+    if (alphaStore.key !== key) {
+      alphaStore = { key: key, data: { w: f.T.w, h: f.T.h,
+        data: window.PhotoMatte.alphaFor(f.T.w, f.T.h, f.T, f.guide, sceneMask(), state.scene.edge) } };
+    }
+    return alphaStore.data;
+  }
+  /* a chosen background picture as pixels (kept at most 4096 px) */
+  function backdropPixels() {
+    var s = state.scene.bg;
+    return s.mode === 'image' && backdrops[s.image] ? backdrops[s.image] : null;
+  }
+  var backdropSeq = 0;
+  async function loadBackdrop(file) {
+    var c = await loadImage(file, 4096), id = 'bg' + (++backdropSeq);
+    backdrops[id] = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    return id;
+  }
+  function sceneJob() {
+    if (!PSc.isActive(state.scene)) return null;
+    var pic = backdropPixels();
+    return { settings: state.scene, mask: sceneMask(), backdrop: pic ? { data: pic.data, width: pic.width, height: pic.height } : null };
+  }
+
   function drawRenderResult(result, frame) {
     var T = transformFor(frame.region, result.width, result.height);
-    lastFrame = { T: T, layout: frame.layout, region: frame.region };
+    lastFrame = { T: T, layout: frame.layout, region: frame.region, guide: frame.guide, guideKey: frame.guideKey };
     // curves and the colour mixer come after the (possibly cached) render, so dragging them is cheap
     var mix = shownMix();
     var local = RT.applyLocal(H.apply(C.apply(result, state.curves), mix), localEdits(), T, E, maskCache,
       { guide: frame.guide, key: globalCache.key + JSON.stringify([state.curves, mix]) });
+    if (PSc.isActive(state.scene)) {
+      var alpha = sceneAlpha();
+      local = PSc.render(local, T, frame.guide, state.scene, sceneMask(), backdropPixels(), alpha && alpha.data);
+    }
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -532,6 +592,7 @@
     if (state.cropMode) positionCropBox();
     if (studio) studio.afterRender();
     if (creativeUI) creativeUI.draw();
+    if (sceneUI) sceneUI.draw();
   }
   /* A chosen resize size is exact, so the frame then fits inside it. */
   function layoutFrame(pw, ph, frame) {
@@ -608,6 +669,7 @@
     state.hsl = H.identity();
     if (hslUI) hslUI.showAfter();
     state.retouch = RT.empty();
+    state.scene = PSc.empty();
     state.creative = { layers: [], collage: collage };
     collageSig = null;
     healed = null; maskCache = {}; state.zoomFactor = null;
@@ -701,6 +763,7 @@
     if (enhCache.key !== enhKey) enhCache = { key: enhKey, data: enhancePixels(frame.content) };
     var srcData = enhCache.data;
     frame.guide = srcData.data;      // colours before any look: how skin is recognised
+    frame.guideKey = enhKey;
     var width = srcData.width, height = srcData.height;
     var smoothKey = enhKey;
     // local edits are applied on top, so dragging their sliders reuses this render
@@ -710,7 +773,8 @@
     var photoKey = renderKey + JSON.stringify([state.curves, shownMix(), local.layers, local.focus,
       local.db.map(function (s) { return s.id + ':' + s.pts.length; }),
       [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
-      local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
+      local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample +
+      (PSc.isActive(state.scene) ? JSON.stringify([PSc.maskKey(state.scene), state.scene.edge, state.scene.bg, state.scene.sil]) : '');
     accurate.pending(photoKey);
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
@@ -719,6 +783,7 @@
       pendingBaseKey = null;
       $('renderingChip').hidden = true;
       paint();
+      if (sceneUI) sceneUI.draw();     // the selection may have changed with no effect on the photo
       accurate.settled(photoKey);
       return;
     }
@@ -879,6 +944,7 @@
     if (mode === 'side') { $('labelBefore').style.left = '10px'; $('labelAfter').style.right = '10px'; }
     if (retouchUI) retouchUI.draw();
     if (creativeUI) creativeUI.draw();
+    if (sceneUI) sceneUI.draw();
   }
   function setCompareMode(mode) {
     state.compareMode = mode;
@@ -915,7 +981,7 @@
     var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
     return Math.sqrt(dx * dx + dy * dy);
   }
-  function toolOn() { return !!(retouchUI && retouchUI.tool()); }
+  function toolOn() { return !!(retouchUI && retouchUI.tool()) || !!(sceneUI && sceneUI.tool()); }
   function pointerMid() {
     var pts = Array.from(stagePointers.values());
     return { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
@@ -1159,6 +1225,7 @@
     if (creativeUI) creativeUI.sync();
     if (curvesUI) curvesUI.sync();
     if (hslUI) hslUI.sync();
+    if (sceneUI) sceneUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1284,7 +1351,9 @@
   }
   function buildCatChips() {
     var wrap = $('catChips');
-    var cats = [{ id: 'all', name: 'All' }].concat(PP.CATEGORIES).concat([{ id: 'custom', name: '★ Mine' }]);
+    var collections = PP.CATEGORIES.filter(function (c) { return c.collection; });
+    var others = PP.CATEGORIES.filter(function (c) { return !c.collection; });
+    var cats = [{ id: 'all', name: 'All' }].concat(collections, others, [{ id: 'custom', name: '★ Mine' }]);
     cats.forEach(function (c) {
       var b = document.createElement('button');
       b.className = 'cat-chip' + (state.uiCategory === c.id ? ' active' : '');
@@ -1314,6 +1383,10 @@
       // a look saved before v1.6 was made without curves
       state.curves = C.normalize(c.curves);
       state.hsl = H.normalize(c.hsl);       // likewise before v1.9
+      if (c.scene) {                        // keeps this photo's subject selection
+        state.scene = PSc.copy({ strokes: state.scene.strokes, edge: state.scene.edge, bg: c.scene.bg, sil: c.scene.sil });
+        if (!PSc.selected(state.scene)) toast('This look styles the background: select the subject in Backdrop to see it.');
+      }
       toast('Applied “' + c.name + '”');
     } else {
       state.presetId = id;
@@ -1729,6 +1802,13 @@
       hsl: H.copy(state.hsl),
       createdAt: Date.now()
     };
+    // background and silhouette styling travels with the look; the brush strokes
+    // belong to one photo, and a chosen background picture to one session
+    if (PSc.isActive(state.scene)) {
+      var sc = PSc.copy(state.scene);
+      if (sc.bg.mode === 'image') { sc.bg.mode = 'keep'; sc.bg.image = null; }
+      entry.scene = { bg: sc.bg, sil: sc.sil };
+    }
     customs.unshift(entry);
     persistCustoms();
     $('customName').value = '';
@@ -1756,6 +1836,8 @@
     if (hslUI) hslUI.showAfter();
     if (retouchUI) retouchUI.done();
     state.retouch = RT.empty();
+    state.scene = PSc.empty();
+    if (sceneUI) sceneUI.reset();
     state.creative.layers = [];
     if (creativeUI) creativeUI.select(null);
     if (clearGeometry) {
@@ -1810,6 +1892,7 @@
     state.holdOriginal = v;
     $('btnHoldCompare').classList.toggle('holding', v);
     updateCompareUI();
+    if (sceneUI) sceneUI.draw();
   }
   var holdBtn = $('btnHoldCompare');
   holdBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); setHold(true); });
@@ -1848,6 +1931,9 @@
     if (hslUI) hslUI.showAfter();
     baseCache = { key: null }; enhCache = { key: null }; analysisCache = { key: null };
     state.retouch = RT.empty();
+    state.scene = PSc.empty();
+    maskStore = []; alphaStore = { key: null, data: null }; backdrops = {};
+    if (sceneUI) sceneUI.reset();
     state.creative = emptyCreative();
     photoDoc = null; collageSig = null; lastBaseKey = null; pendingBaseKey = null;
     if (creativeUI) creativeUI.reset();
@@ -2086,7 +2172,7 @@
       resized: !!state.resize, bg: state.resize && state.resize.bg, resample: state.resample,
       enhance: En.isActive(state.enhance) ? En.resolve(getAnalysis(), state.enhance) : null,
       preset: info.engine, strength: state.strength, fx: state.fx, manual: state.manual,
-      curves: state.curves, hsl: mix, retouch: retouch,
+      curves: state.curves, hsl: mix, retouch: retouch, scene: sceneJob(),
       source: { w: srcCanvas.width, h: srcCanvas.height }, geometry: state.geometry
     };
   }
@@ -2223,6 +2309,7 @@
     leaveCrop();
     if (retouchUI) retouchUI.done();
     if (creativeUI) creativeUI.setActive(false);
+    if (sceneUI) sceneUI.leave();
     $('leftPanel').classList.remove('open');
     $('inspector').classList.remove('open');
     document.body.classList.remove('sheet-tall');
@@ -2231,6 +2318,8 @@
   }
   function switchPanel(name) {
     if (name !== 'retouch' && retouchUI) retouchUI.done();
+    var sceneName = name === 'backdrop' || name === 'silhouette';
+    if (!sceneName && sceneUI) sceneUI.leave();
     if (name !== 'studio' && creativeUI) creativeUI.setActive(false);
     if (name !== 'crop') leaveCrop();
     if (curvesUI) curvesUI.flush();
@@ -2248,6 +2337,7 @@
       $('btnMobileTune').classList.remove('active');
     }
     if (name === 'studio' && creativeUI) creativeUI.setActive(true);
+    if (sceneName && sceneUI) sceneUI.enter(name);
     // choosing Crop starts cropping; choosing it again keeps the box in progress
     if (name === 'crop' && state.image && !state.cropMode) enterCropMode(false);
   }
@@ -2350,6 +2440,10 @@
       if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
       if (creativeUI && creativeUI.key(e)) return;
+      if (sceneUI && sceneUI.tool()) {
+        if (!sceneUI.cancelDrag()) sceneUI.done();
+        return;
+      }
       if (toolOn()) {
         // Escape drops the stroke in progress first, then leaves the tool
         if (!retouchUI.cancelDrag()) retouchUI.done();
@@ -2443,6 +2537,22 @@
     state: state, $: $, toast: toast, snapshot: snapshot, commitIfChanged: commitIfChanged,
     requestRender: requestRender, updateStatus: updateStatusUI, syncSliders: syncSliders,
     makeSliderRow: makeSliderRow
+  });
+
+  /* ---------------- Background Studio + Silhouette Creator ---------------- */
+  sceneUI = window.PrismSceneUI.init({
+    state: state, $: $, toast: toast, editCanvas: editCanvas,
+    makeSliderRow: makeSliderRow, snapshot: snapshot, commitIfChanged: commitIfChanged,
+    pushHistory: pushHistory, afterEdit: afterEdit, requestRender: requestRender,
+    undo: undo, redo: redo, hold: setHold,
+    frame: function () { return state.image && lastFrame; },
+    placement: function () { return placement; },
+    sourceSize: function () { return srcCanvas ? { w: srcCanvas.width, h: srcCanvas.height } : { w: 1, h: 1 }; },
+    alpha: sceneAlpha, loadBackdrop: loadBackdrop,
+    prepare: function () {
+      if (state.cropMode) exitCropMode(true);
+      if (state.compareMode !== 'off') setCompareMode('off');
+    }
   });
 
   /* ---------------- init ---------------- */

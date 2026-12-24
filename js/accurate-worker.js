@@ -5,8 +5,9 @@
   'use strict';
 
   if (typeof importScripts === 'function') {
-    importScripts('presets.js', 'looks.js', 'engine.js', 'enhance.js', 'resize.js',
-      'dodgeburn.js', 'skin.js', 'retouch.js', 'curves.js', 'hsl.js', 'pipeline.js');
+    importScripts('presets.js', 'collections.js', 'looks.js', 'engine.js', 'enhance.js', 'resize.js',
+      'dodgeburn.js', 'skin.js', 'retouch.js', 'curves.js', 'hsl.js',
+      'matte.js', 'background.js', 'silhouette.js', 'scene.js', 'pipeline.js');
   }
 
   globalThis.onmessage = function (e) {
