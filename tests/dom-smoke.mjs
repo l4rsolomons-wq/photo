@@ -478,7 +478,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (12 buttons)', document.querySelectorAll('.mnav-btn').length === 12, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (14 buttons)', document.querySelectorAll('.mnav-btn').length === 14, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -614,7 +614,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const plain = pixels();
 
   const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
-  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Create,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Create,Backdrop,Silhouette,Crop,Resize,Effects,Export,Filters,Mine', order.join());
   document.querySelector('.rail-btn[data-panel="enhance"]').click();
   check('enhance panel opens', $('panel-enhance').classList.contains('active'));
   check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
@@ -1170,6 +1170,28 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('accurate: switches on and reports its state', $('btnAccurate').getAttribute('aria-pressed') === 'true' && $('btnAccurate').classList.contains('active') && !$('accurateChip').hidden && $('accurateText').textContent.length > 10);
   $('btnAccurate').click(); await sleep(400);
   check('accurate: switches off again', $('btnAccurate').getAttribute('aria-pressed') === 'false' && $('accurateChip').hidden);
+}
+
+// --- v2.0 collections, Background Studio, Silhouette Creator ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  check('scene: collection chips offered', ['col-fineart', 'col-boudoir', 'col-skin'].every(c => q('[data-cat="' + c + '"]')));
+  q('.rail-btn[data-panel="backdrop"]').click();
+  check('scene: backdrop panel opens with the subject tools', $('panel-backdrop').classList.contains('active') && $('bgSelectSlot').contains($('sceneSelect')));
+  check('scene: four brushes', document.querySelectorAll('[data-scene-tool]').length === 4);
+  q('[data-scene-tool="keep"]').click();
+  check('scene: brush on', q('[data-scene-tool="keep"]').getAttribute('aria-pressed') === 'true' && !$('sceneBrush').hidden);
+  q('.rail-btn[data-panel="silhouette"]').click();
+  check('scene: six silhouette styles', document.querySelectorAll('[data-sil-style]').length === 6);
+  check('scene: selection tools move to silhouette', $('silSelectSlot').contains($('sceneSelect')));
+  check('scene: style controls wait for a style', $('silControls').hidden);
+  q('[data-sil-style="sunset"]').click(); await sleep(300);
+  check('scene: style chosen', !$('silControls').hidden && q('[data-sil-style="sunset"]').getAttribute('aria-pressed') === 'true');
+  $('silOff').click(); await sleep(300);
+  check('scene: silhouette reset', $('silControls').hidden);
+  q('.rail-btn[data-panel="presets"]').click();
+  check('scene: overlay hidden outside its panels', $('sceneOverlay').hidden);
 }
 
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));

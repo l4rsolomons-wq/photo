@@ -18,7 +18,10 @@
     var adjusted = global.PhotoHSL.apply(global.PhotoCurves.apply(E.stageAdjust(fx, params), job.curves), job.hsl);
     var T = RT.transform(job.source.w, job.source.h, job.geometry, false,
       { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
-    return R.compose(RT.applyLocal(adjusted, job.retouch, T, E, null, { guide: content.data }), lay, job.bg, job.resample);
+    var local = RT.applyLocal(adjusted, job.retouch, T, E, null, { guide: content.data });
+    // Background Studio / Silhouette Creator, when in use
+    if (job.scene) local = global.PhotoScene.render(local, T, content.data, job.scene.settings, job.scene.mask, job.scene.backdrop);
+    return R.compose(local, lay, job.bg, job.resample);
   }
 
   global.PhotoPipeline = { render: render };

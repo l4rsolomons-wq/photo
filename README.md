@@ -226,6 +226,28 @@ Open **Retouch**, choose **Skin**, and paint over the skin. The photo is split i
 - Protection is based on colour and contrast, not face detection. Lips, or skin-coloured objects and hair, can be affected if painted over; use **Erase** there. Turn protection off for very unusual lighting or black-and-white photos.
 - Strokes are not saved in *Mine* looks or between sessions.
 
+## Portrait studio (v2.0)
+
+**Collections.** 18 presets in three new categories, listed first in the preset library. They are recipes for the look engine (tone curve, split grade, light, gentle tone-only skin smoothing, texture), with strength, saved looks, HSL, Curves, Skin, Dodge and Burn and Accurate Preview working on top. The 145 earlier presets are unchanged.
+
+| Collection | Presets |
+|---|---|
+| Fine-Art | Fine-Art Portrait, Painterly Portrait, Soft Fine-Art, Dramatic Fine-Art, Matte Fine-Art, Black-and-White Fine-Art |
+| Boudoir | Soft Boudoir, Warm Boudoir, Cinematic Boudoir, Romantic Soft Focus, Moody Portrait, Elegant Studio Portrait |
+| Skin | Natural Skin, Soft Skin Glow, Warm Skin Tone, Clean Editorial Skin, Subtle Beauty, Cinematic Skin |
+
+**Subject selection** (shared by the next two panels) is classical and local, with no AI. *Quick select* guesses from the usual portrait framing; **Keep / Remove** strokes are hints that grow along colour and edges; **Add / Erase** paint exact corrections. *Selection* and *Cut-out* show the matte, and edge refinement offers snap-to-edges, shrink/grow, feather, softness and hole filling.
+
+**Background Studio** (Backdrop): solid colour, gradient or your own picture; blur, brightness, contrast, saturation, opacity and spill control.
+
+**Silhouette Creator** (Silhouette): Classic, Dramatic, Rim-lit, Sunset, High contrast and Artistic, with strength, darkness, intensity, rim light, and a choice of background.
+
+Limits:
+- Selection follows colour, so hair, fine detail and subjects that match the background need checking and correction. It is not equivalent to AI segmentation.
+- The mask is worked out at up to 768 px on the long side. Very fine strands are not preserved, and thin spurs are deliberately removed.
+- A chosen background picture lasts for the session. Saved looks keep background and silhouette styling, but not brush strokes or pictures.
+- Not available for collages. Opening another photo clears the selection.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -323,6 +345,8 @@ exports stay pristine.
 | `Esc` | Cancel crop / close dialog |
 
 ## Tests
+
+`tests/portrait.test.js` (part of `npm test`) covers the v2.0 collections, selection, backgrounds and silhouettes.
 
 ```bash
 npm test            # also tests/studio.test.js (enhancement and resizing)
