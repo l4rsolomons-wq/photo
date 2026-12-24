@@ -133,7 +133,9 @@ check('saved points are sorted, clamped, rounded and de-duplicated',
   const sw = read('sw.js'), html = read('index.html'), app = read('js/app.js');
   check('both curve files are precached', sw.includes("'./js/curves.js'") && sw.includes("'./js/curves-ui.js'"));
   check('curve files load before app.js', html.indexOf('js/curves.js') < html.indexOf('js/curves-ui.js') && html.indexOf('js/curves-ui.js') < html.indexOf('js/app.js'));
-  check('preview, export and thumbnails call the same function', (app.match(/C\.apply\(/g) || []).length === 3);
+  const pipe = read('js/pipeline.js');
+  check('preview, export and thumbnails call the same function', (app.match(/C\.apply\(/g) || []).length === 2 &&
+    /PhotoCurves\.apply\(/.test(pipe) && app.includes('PhotoPipeline.render('));
 }
 
 console.log(failures ? failures + ' FAILURES' : count + '/' + count + ' curve checks passed');

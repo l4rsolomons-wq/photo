@@ -1162,6 +1162,16 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('reset removes creative layers', rows() === 0);
 }
 
+// --- v1.9.2 Accurate Preview (no workers here: the fallback path) ---
+{
+  const $ = id => document.getElementById(id);
+  check('accurate: control offered, off by default', !$('btnAccurate').hidden && $('btnAccurate').getAttribute('aria-pressed') === 'false' && $('accurateChip').hidden);
+  $('btnAccurate').click(); await sleep(600);
+  check('accurate: switches on and reports its state', $('btnAccurate').getAttribute('aria-pressed') === 'true' && $('btnAccurate').classList.contains('active') && !$('accurateChip').hidden && $('accurateText').textContent.length > 10);
+  $('btnAccurate').click(); await sleep(400);
+  check('accurate: switches off again', $('btnAccurate').getAttribute('aria-pressed') === 'false' && $('accurateChip').hidden);
+}
+
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));
 
 console.log(failures === 0 ? '\nDOM SMOKE TEST PASSED' : '\n' + failures + ' FAILURES');

@@ -182,7 +182,18 @@ Open **Retouch** and choose **Dodge** (lighten) or **Burn** (darken), then paint
 
 The preview and the export now run the same number of smoothing passes, so Oil Painting and the other 36 smoothing presets export exactly what you see when the photo fits the preview (longest side up to 1600 px on most desktops, 1280 px on low-memory devices, 1100 px on phones).
 
-For larger photos the preview is a smaller copy. Brush smoothing, outlines and canvas weave work at pixel scale, so they look finer in the full-size export than in the preview.
+For larger photos the normal preview is a smaller copy. Brush smoothing, outlines and canvas weave work at pixel scale, so they look finer in the full-size export. Accurate Preview shows the full-size result.
+
+## Accurate Preview (v1.9.2)
+
+Press **Accurate** in the bar under the photo (**HQ** on phones and tablets). It is off by default.
+
+- The normal preview appears first. When editing pauses, the photo is rendered at full resolution in the background, with the same code as export, and scaled to the screen. A label over the photo shows the state.
+- Works with every preset and editing tool. Any change cancels the running render and starts again.
+- Large photos take longer: in our headless test machine about 2 s at 1.5 MP, 9 s at 12 MP and 17 s at 24 MP with Oil Painting. Preparing a large render pauses the page for under a second.
+- Limits: 32 MP on computers, 16 MP on phones and small touch screens, 12 MP on devices with 2 GB of memory or less. Above that, or if a render fails, the normal preview stays. Export is never affected.
+- It shows the export at its original size. A smaller export size renders the effect differently. Text and stickers are drawn at screen size.
+- Runs on your device and works offline.
 
 ## HSL Color Mixer (v1.9)
 
@@ -247,6 +258,8 @@ js/dodgeburn.js     Dodge & Burn strokes and tone curves (DOM-free)
 js/skin.js          Skin retouching: frequency separation and skin protection (DOM-free)
 js/hsl.js           HSL colour mixer model (DOM-free)
 js/hsl-ui.js        HSL mixer controls in the Adjust panel
+js/pipeline.js      Full-resolution pipeline shared by export and Accurate Preview
+js/accurate.js      Accurate Preview controller (and accurate-worker.js)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
 js/retouch-ui.js    Retouch tools: pointer handling, overlay, handles, panel
 js/creative.js      Text, stickers, frames, collage: geometry and canvas drawing
@@ -318,13 +331,13 @@ npm test            # also tests/studio.test.js (enhancement and resizing)
                     # and tests/dodgeburn.test.js (Dodge & Burn)
                     # and tests/skin.test.js (Skin Retouching)
                     # and tests/hsl.test.js (HSL Color Mixer) and tests/consistency.test.js
-                    # (preview and export render alike);
+                    # (preview and export render alike) and tests/accurate.test.js;
                     # engine checks: every one of the 145 presets
                     # transforms pixels distinctly, mono really is
                     # greyscale, posterize quantises, adjustments are
                     # monotonic, strength 0% = original, palette/crosshatch/
                     # blotch/light-leak/charcoal fx behave, the render
-                    # worker answers correctly, SW audit (v13 cache,
+                    # worker answers correctly, SW audit (v14 cache,
                     # session-safe updates, precache list)…
 npm i --no-save jsdom && npm run test:dom
                     # end-to-end UI checks in a headless DOM: sample load,

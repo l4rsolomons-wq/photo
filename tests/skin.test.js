@@ -154,7 +154,8 @@ const face = photo(400, 400, 1, spot(200, 200, 3, 40));
 {
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   check('skin.js is precached and loads before retouch.js', read('sw.js').includes("'./js/skin.js'") && read('index.html').indexOf('js/skin.js') < read('index.html').indexOf('js/retouch.js'));
-  check('preview and export both go through applyLocal', (read('js/app.js').match(/RT\.applyLocal\(/g) || []).length === 2);
+  check('preview and export both go through applyLocal', (read('js/app.js').match(/RT\.applyLocal\(/g) || []).length === 1 &&
+    /RT\.applyLocal\(/.test(read('js/pipeline.js')) && read('js/app.js').includes('PhotoPipeline.render('));
 }
 
 console.log(failures ? failures + ' FAILURES' : count + '/' + count + ' skin checks passed');
