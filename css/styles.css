@@ -327,6 +327,11 @@ input[type="range"].big-range::-webkit-slider-thumb{width:19px;height:19px;margi
 .status-dot.clean{background:var(--green)}
 .meta-sep{width:1px;height:16px;background:var(--border)}
 .file-text{color:var(--text-faint);max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* desktop: long status and file names shorten before the bar takes another row */
+@media (min-width:1025px){
+  .workspace-meta{flex:1 1 440px;justify-content:flex-end;white-space:nowrap}
+  #statusText{min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
 
 /* ---------- right inspector ---------- */
 #inspector{width:var(--right-w);flex:none;background:var(--panel);border-left:1px solid var(--border);overflow-y:auto;min-height:0}
