@@ -611,6 +611,7 @@
       </div>
       <div id="toolChip" role="status" hidden></div>
       <div id="renderingChip" hidden><span class="spinner"></span> Rendering…</div>
+      <div id="accurateChip" role="status" hidden><span class="spinner"></span> <span id="accurateText"></span></div>
     </div>
 
     <!-- workspace bottom bar -->
@@ -631,6 +632,7 @@
         <button class="seg-btn" data-compare="split">Split</button>
         <button class="seg-btn" data-compare="side">Side by side</button>
       </div>
+      <button type="button" class="seg-btn accurate-btn" id="btnAccurate" hidden aria-pressed="false" title="Accurate Preview: render at full resolution, as export does. Slower on large photos.">Accurate</button>
       <button type="button" class="seg-btn view-extra" data-view="btnZoom100" title="Actual size">100%</button>
       <button type="button" class="seg-btn view-extra" data-view="btnFullscreen" title="Full-screen preview">Full</button>
       <div class="workspace-meta">
@@ -870,6 +872,8 @@
 <script src="js/curves-ui.js"></script>
 <script src="js/hsl.js"></script>
 <script src="js/hsl-ui.js"></script>
+<script src="js/pipeline.js"></script>
+<script src="js/accurate.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

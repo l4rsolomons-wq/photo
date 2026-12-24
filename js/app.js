@@ -490,6 +490,8 @@
     pendingBaseKey = null;
     drawHistogram(composed);
     paint();
+    accurate.redrawn();
+    accurate.settled(frame.photoKey);
   }
   function putCanvas(canvas, img) {
     if (!canvas) canvas = document.createElement('canvas');
@@ -581,6 +583,8 @@
   function collagePreview() {
     var plain = !isPhotoEdited() && !state.geometry.crop && !state.geometry.rotation && !state.geometry.flipH && !state.geometry.flipV && !state.resize;
     if (!plain || !basePhoto) { requestRender(); return; }
+    accurate.suspend();
+    accurate.redrawn();
     var g = basePhoto.getContext('2d');
     var size = PC.collageSize(state.creative.collage);
     g.save();
@@ -707,6 +711,7 @@
       local.db.map(function (s) { return s.id + ':' + s.pts.length; }),
       [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
       local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample;
+    accurate.pending(photoKey);
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
       workerToken++;
@@ -714,6 +719,7 @@
       pendingBaseKey = null;
       $('renderingChip').hidden = true;
       paint();
+      accurate.settled(photoKey);
       return;
     }
     if (photoKey === pendingBaseKey) return;     // already being rendered off-thread
@@ -772,6 +778,54 @@
     var result = E.stageAdjust(fxCache.data, params);
     globalCache = { key: renderKey, data: result };
     drawRenderResult(result, frame);
+  }
+
+  /* ---------------- Accurate Preview (optional, off by default) ---------------- */
+  var accurate = window.PrismAccurate.controller({
+    available: function () { return typeof Worker !== 'undefined' && /^https?:$/.test(location.protocol); },
+    createWorker: function () { return new Worker('js/accurate-worker.js'); },
+    env: function () {
+      var phone = false;
+      try { phone = window.matchMedia('(max-width: 760px)').matches || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1024); }
+      catch (e) { /* older engines: treat as desktop */ }
+      return { memory: navigator.deviceMemory, phone: phone };
+    },
+    /* the normal preview now on screen, or null while it is still changing */
+    describe: function () {
+      if (!state.image || !basePhoto || !lastBaseKey || state.cropMode || (retouchUI && retouchUI.liveStroke())) return null;
+      var lay = outputLayout();
+      return { key: lastBaseKey, outW: lay.outW, outH: lay.outH, srcW: srcCanvas.width, srcH: srcCanvas.height,
+        target: { w: basePhoto.width, h: basePhoto.height } };
+    },
+    input: function () {
+      var geo = buildGeometryCanvas({}), pixels = canvasPixels(geo), lay = outputLayout();
+      geo.width = geo.height = 0;            // release the full-size canvas now
+      return { pixels: pixels, job: photoJob({ w: lay.outW, h: lay.outH }, localEdits(), shownMix()) };
+    },
+    show: function (img) {
+      basePhoto = putCanvas(basePhoto, img);
+      drawHistogram(img);
+      paint();
+    },
+    restore: function () { lastBaseKey = null; requestRender(); },
+    status: function (kind, text) {
+      var chip = $('accurateChip');
+      if (!chip) return;
+      chip.hidden = kind === 'off';
+      chip.dataset.state = kind;
+      $('accurateText').textContent = text;
+    }
+  });
+  if ($('btnAccurate')) {
+    $('btnAccurate').hidden = false;         // shown only once it works
+    $('btnAccurate').addEventListener('click', function () {
+      var on = !accurate.isOn();
+      accurate.set(on);
+      this.classList.toggle('active', on);
+      this.setAttribute('aria-pressed', String(on));
+      if (on) toast('Accurate Preview renders at full resolution. Large photos can take several seconds.');
+      requestRender();
+    });
   }
 
   /* ---------------- layout / zoom / compare ---------------- */
@@ -2023,22 +2077,22 @@
     }
     return out;
   }
-  function renderPhotoCanvas(dims) {
+  /* Everything the pipeline needs to know about the edit, as plain data: the
+     Accurate Preview worker receives this same object. */
+  function photoJob(dims, retouch, mix) {
     var info = activeInfo();
-    var strength01 = state.strength / 100;
-    var lay = R.scaleLayout(outputLayout(), dims.w, dims.h);
-    var size = R.contentSize(lay);
+    return {
+      lay: R.scaleLayout(outputLayout(), dims.w, dims.h),
+      resized: !!state.resize, bg: state.resize && state.resize.bg, resample: state.resample,
+      enhance: En.isActive(state.enhance) ? En.resolve(getAnalysis(), state.enhance) : null,
+      preset: info.engine, strength: state.strength, fx: state.fx, manual: state.manual,
+      curves: state.curves, hsl: mix, retouch: retouch,
+      source: { w: srcCanvas.width, h: srcCanvas.height }, geometry: state.geometry
+    };
+  }
+  function renderPhotoCanvas(dims) {
     var full = canvasPixels(buildGeometryCanvas({}));
-    var content = (size.w === full.width && size.h === full.height && !state.resize)
-      ? full : R.resample(full, lay, size.w, size.h, state.resample);
-    content = enhancePixels(content);
-    var fxRes = E.stageFx(content, info.engine.fx, strength01, state.fx);
-    var params = E.buildParams(info.engine, strength01, state.manual, state.fx);
-    var adjusted = H.apply(C.apply(E.stageAdjust(fxRes, params), state.curves), state.hsl);
-    var T = RT.transform(srcCanvas.width, srcCanvas.height, state.geometry, false,
-      { sx: lay.sx, sy: lay.sy, sw: lay.sw, sh: lay.sh }, adjusted.width, adjusted.height);
-    var result = R.compose(RT.applyLocal(adjusted, state.retouch, T, E, null, { guide: content.data }), lay, state.resize && state.resize.bg, state.resample);
-    return putCanvas(null, result);
+    return putCanvas(null, window.PhotoPipeline.render(full, photoJob(dims, state.retouch, state.hsl)));
   }
   function openExport() {
     leaveCrop();
@@ -2085,7 +2139,9 @@
     showBusy('Rendering at full resolution (' + dims.w + ' × ' + dims.h + ')…');
     setTimeout(function () {
       try {
+        accurate.suspend();                 // do not hold two full renders in memory
         var out = renderExportCanvas(dims, format);
+        requestRender();                    // Accurate Preview picks up again
         var done = function (blob, url, ext, mimeNote) {
           hideBusy();
           if (mimeNote) toast(mimeNote);

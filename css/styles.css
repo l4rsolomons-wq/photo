@@ -292,6 +292,16 @@ input[type="range"].big-range::-webkit-slider-thumb{width:19px;height:19px;margi
 .spinner.big{width:34px;height:34px;border-width:3.5px}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* Accurate Preview status: over the photo, never in the way of it */
+#accurateChip{
+  position:absolute;left:50%;top:8px;transform:translateX(-50%);z-index:9;pointer-events:none;
+  display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 20px);
+  background:rgba(28,29,37,.92);border:1px solid var(--border);padding:6px 12px;border-radius:18px;
+  font-size:11.5px;font-weight:600;line-height:1.35;
+}
+#accurateChip:not([data-state="busy"]) .spinner{display:none}
+#accurateChip[data-state="done"]{border-color:var(--accent)}
+
 /* workspace bottom bar */
 #workspaceBar{
   min-height:44px;flex:none;display:flex;align-items:center;gap:14px;padding:5px 14px;
