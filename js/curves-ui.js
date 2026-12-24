@@ -107,7 +107,7 @@
       e.preventDefault();
       try { graph.focus({ preventScroll: true }); } catch (x) { /* focus is a convenience */ }
       var p = toCurve(e), hit = nearest(p, e.pointerType === 'touch' ? 24 : 12);
-      var now = Date.now();
+      var now = e.timeStamp;      // when the tap happened, not when a busy page got to it
       // double tap or double click on a point removes it
       if (hit >= 0 && lastTap && lastTap.channel === channel && lastTap.index === hit && now - lastTap.time < DOUBLE_TAP) {
         lastTap = null;
@@ -139,7 +139,7 @@
     });
     window.addEventListener('pointerup', function (e) {
       if (!drag || e.pointerId !== drag.id) return;
-      lastTap = !drag.moved && drag.onPoint ? { channel: channel, index: sel, time: Date.now() } : null;
+      lastTap = !drag.moved && drag.onPoint ? { channel: channel, index: sel, time: e.timeStamp } : null;
       flush();
     });
     /* the browser took the gesture away (scroll, call, …): put the curve back */
