@@ -723,6 +723,11 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   #toolbar{padding-left:0;padding-right:0}
   .toolbar-actions .tool-btn{width:auto;flex:1}
 }
+/* phone and tablet bar buttons are too narrow for the word */
+@media (max-width:1024px){
+  #workspaceBar .accurate-btn{font-size:0}
+  #workspaceBar .accurate-btn::after{content:"HQ";font-size:12px}
+}
 /* phones: all zoom and compare buttons share the row evenly */
 @media (max-width:599px){
   #workspaceBar{gap:0;padding:2px 0}
@@ -731,6 +736,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   #workspaceBar .icon-btn,#workspaceBar .zoom-label,#workspaceBar .seg-btn{flex:1 1 0;width:auto;min-width:36px;padding:0;text-align:center}
   #workspaceBar .seg-btn[data-compare="side"]{font-size:0}
   #workspaceBar .seg-btn[data-compare="side"]::after{content:"Side";font-size:12px}
+  #workspaceBar .accurate-btn{order:2}
   #workspaceBar .workspace-meta{display:none}
 }
 
