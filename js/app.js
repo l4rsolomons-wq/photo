@@ -50,6 +50,7 @@
     resample: 'high',          // fast | balanced | high (preference, not history)
     retouch: RT.empty(),
     scene: window.PhotoScene.empty(),   // subject selection, background, silhouette
+    lighting: window.PhotoLighting.defaults(),   // Lighting Studio
     creative: { layers: [], collage: null },       // heal/clone strokes, selections, gradients, focus blur
     compareMode: 'off',        // off | split | side
     splitPos: 50,
@@ -72,6 +73,8 @@
   var curvesUI = null;        // curve editor in the Adjust panel (js/curves-ui.js)
   var hslUI = null;           // colour mixer in the Adjust panel (js/hsl-ui.js)
   var sceneUI = null;         // Background Studio + Silhouette Creator (js/scene-ui.js)
+  var lightUI = null;         // Lighting Studio (js/lighting-ui.js)
+  var LS = window.PhotoLighting;
   var PSc = window.PhotoScene;
   var maskStore = [];         // the last few subject masks, by strokes
   var alphaStore = { key: null, data: null };
@@ -149,6 +152,7 @@
       hsl: H.copy(state.hsl),
       retouch: RT.copy(state.retouch),
       scene: PSc.copy(state.scene),
+      lighting: LS.copy(state.lighting),
       creative: copyCreative(state.creative)
     };
   }
@@ -200,6 +204,7 @@
     state.hsl = H.copy(s.hsl);
     state.retouch = RT.copy(s.retouch);
     state.scene = PSc.copy(s.scene);
+    state.lighting = LS.copy(s.lighting);
     state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
     syncSource();
@@ -228,11 +233,17 @@
   }
   // Capture the pre-edit state when a slider drag / number edit begins;
   // commit it to history when the edit ends (change event).
+  // A mouse press focuses a slider after it has already jumped to the pointer,
+  // so the focus must not replace the state captured at pointerdown.
+  var pressedRange = null;
   document.addEventListener('pointerdown', function (e) {
-    if (e.target.matches && e.target.matches('input[type="range"]')) preEdit = snapshot();
+    if (e.target.matches && e.target.matches('input[type="range"]')) { preEdit = snapshot(); pressedRange = e.target; }
   }, true);
+  ['pointerup', 'pointercancel'].forEach(function (ev) {
+    document.addEventListener(ev, function () { pressedRange = null; }, true);
+  });
   document.addEventListener('focusin', function (e) {
-    if (e.target.matches && e.target.matches('input[type="number"],input[type="range"]')) preEdit = snapshot();
+    if (e.target !== pressedRange && e.target.matches && e.target.matches('input[type="number"],input[type="range"]')) preEdit = snapshot();
   }, true);
   document.addEventListener('change', function (e) {
     // the resize size boxes record their own undo steps
@@ -274,7 +285,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize || PSc.isActive(state.scene) || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
+    if (En.isActive(state.enhance) || state.resize || PSc.isActive(state.scene) || LS.active(state.lighting) || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -464,6 +475,10 @@
   }
   /* "Show before" in the mixer is a view only: never exported */
   function shownMix() { return hslUI && hslUI.before() ? null : state.hsl; }
+  /* the lighting to show: none while its "Before" is on; export uses the state */
+  function shownLighting() {
+    return LS.active(state.lighting) && !(lightUI && lightUI.before()) ? state.lighting : null;
+  }
   /* the retouching to show: includes a brush stroke still being painted */
   function localEdits() {
     var live = retouchUI && retouchUI.liveStroke();
@@ -537,6 +552,8 @@
       var alpha = sceneAlpha();
       local = PSc.render(local, T, frame.guide, state.scene, sceneMask(), backdropPixels(), alpha && alpha.data);
     }
+    var lighting = shownLighting();
+    if (lighting) local = LS.apply(local, lighting);
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -670,6 +687,8 @@
     if (hslUI) hslUI.showAfter();
     state.retouch = RT.empty();
     state.scene = PSc.empty();
+    state.lighting = LS.defaults();
+    if (lightUI) lightUI.showAfter();
     state.creative = { layers: [], collage: collage };
     collageSig = null;
     healed = null; maskCache = {}; state.zoomFactor = null;
@@ -774,7 +793,8 @@
       local.db.map(function (s) { return s.id + ':' + s.pts.length; }),
       [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
       local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample +
-      (PSc.isActive(state.scene) ? JSON.stringify([PSc.maskKey(state.scene), state.scene.edge, state.scene.bg, state.scene.sil]) : '');
+      (PSc.isActive(state.scene) ? JSON.stringify([PSc.maskKey(state.scene), state.scene.edge, state.scene.bg, state.scene.sil]) : '') +
+      (shownLighting() ? JSON.stringify(shownLighting()) : '');
     accurate.pending(photoKey);
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
@@ -865,7 +885,7 @@
     input: function () {
       var geo = buildGeometryCanvas({}), pixels = canvasPixels(geo), lay = outputLayout();
       geo.width = geo.height = 0;            // release the full-size canvas now
-      return { pixels: pixels, job: photoJob({ w: lay.outW, h: lay.outH }, localEdits(), shownMix()) };
+      return { pixels: pixels, job: photoJob({ w: lay.outW, h: lay.outH }, localEdits(), shownMix(), shownLighting()) };
     },
     show: function (img) {
       basePhoto = putCanvas(basePhoto, img);
@@ -1226,6 +1246,7 @@
     if (curvesUI) curvesUI.sync();
     if (hslUI) hslUI.sync();
     if (sceneUI) sceneUI.sync();
+    if (lightUI) lightUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1383,6 +1404,7 @@
       // a look saved before v1.6 was made without curves
       state.curves = C.normalize(c.curves);
       state.hsl = H.normalize(c.hsl);       // likewise before v1.9
+      state.lighting = LS.normalize(c.lighting);   // and before v2.1
       if (c.scene) {                        // keeps this photo's subject selection
         state.scene = PSc.copy({ strokes: state.scene.strokes, edge: state.scene.edge, bg: c.scene.bg, sil: c.scene.sil });
         if (!PSc.selected(state.scene)) toast('This look styles the background: select the subject in Backdrop to see it.');
@@ -1422,6 +1444,7 @@
     var out = E.stageAdjust(fxRes, params);
     if (settings.curves) out = C.apply(out, C.normalize(settings.curves));
     if (settings.hsl) out = H.apply(out, H.normalize(settings.hsl));
+    if (settings.lighting) out = LS.apply(out, LS.normalize(settings.lighting));
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
@@ -1443,7 +1466,7 @@
       var c = findCustom(id.slice(7));
       if (!c) return null;
       return {
-        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves, hsl: c.hsl,
+        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves, hsl: c.hsl, lighting: c.lighting,
         manual: Object.assign(E.defaultParams(), clone(c.manual || {})),
         fxOverrides: Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}))
       };
@@ -1800,6 +1823,7 @@
       enhance: clone(state.enhance),
       curves: C.copy(state.curves),
       hsl: H.copy(state.hsl),
+      lighting: LS.copy(state.lighting),
       createdAt: Date.now()
     };
     // background and silhouette styling travels with the look; the brush strokes
@@ -1838,6 +1862,8 @@
     state.retouch = RT.empty();
     state.scene = PSc.empty();
     if (sceneUI) sceneUI.reset();
+    if (lightUI) lightUI.showAfter();
+    state.lighting = LS.defaults();
     state.creative.layers = [];
     if (creativeUI) creativeUI.select(null);
     if (clearGeometry) {
@@ -1933,6 +1959,8 @@
     state.retouch = RT.empty();
     state.scene = PSc.empty();
     maskStore = []; alphaStore = { key: null, data: null }; backdrops = {};
+    state.lighting = LS.defaults();
+    if (lightUI) lightUI.showAfter();
     if (sceneUI) sceneUI.reset();
     state.creative = emptyCreative();
     photoDoc = null; collageSig = null; lastBaseKey = null; pendingBaseKey = null;
@@ -2165,7 +2193,7 @@
   }
   /* Everything the pipeline needs to know about the edit, as plain data: the
      Accurate Preview worker receives this same object. */
-  function photoJob(dims, retouch, mix) {
+  function photoJob(dims, retouch, mix, lighting) {
     var info = activeInfo();
     return {
       lay: R.scaleLayout(outputLayout(), dims.w, dims.h),
@@ -2173,18 +2201,20 @@
       enhance: En.isActive(state.enhance) ? En.resolve(getAnalysis(), state.enhance) : null,
       preset: info.engine, strength: state.strength, fx: state.fx, manual: state.manual,
       curves: state.curves, hsl: mix, retouch: retouch, scene: sceneJob(),
+      lighting: lighting && LS.active(lighting) ? lighting : null,
       source: { w: srcCanvas.width, h: srcCanvas.height }, geometry: state.geometry
     };
   }
   function renderPhotoCanvas(dims) {
     var full = canvasPixels(buildGeometryCanvas({}));
-    return putCanvas(null, window.PhotoPipeline.render(full, photoJob(dims, state.retouch, state.hsl)));
+    return putCanvas(null, window.PhotoPipeline.render(full, photoJob(dims, state.retouch, state.hsl, state.lighting)));
   }
   function openExport() {
     leaveCrop();
     if (!state.image) { toast('Open a photo first.'); return; }
     if (retouchUI) retouchUI.showAfter();      // size estimates read the preview
     if (hslUI) hslUI.showAfter();
+    if (lightUI) lightUI.showAfter();
     $('exportName').value = exportBaseName() + '-edited';
     $('exportModal').hidden = false;
     updateExportDims(); // after unhiding, so the size estimate runs
@@ -2324,6 +2354,7 @@
     if (name !== 'crop') leaveCrop();
     if (curvesUI) curvesUI.flush();
     if (hslUI) hslUI.showAfter();
+    if (name !== 'lighting' && lightUI) lightUI.showAfter();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -2553,6 +2584,12 @@
       if (state.cropMode) exitCropMode(true);
       if (state.compareMode !== 'off') setCompareMode('off');
     }
+  });
+
+  /* ---------------- Lighting Studio ---------------- */
+  if ($('panel-lighting')) lightUI = window.PrismLightingUI.init({
+    state: state, $: $, toast: toast, makeSliderRow: makeSliderRow,
+    pushHistory: pushHistory, afterEdit: afterEdit, requestRender: requestRender
   });
 
   /* ---------------- init ---------------- */

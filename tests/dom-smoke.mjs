@@ -478,7 +478,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (14 buttons)', document.querySelectorAll('.mnav-btn').length === 14, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (15 buttons)', document.querySelectorAll('.mnav-btn').length === 15, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -614,7 +614,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const plain = pixels();
 
   const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
-  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Retouch,Create,Backdrop,Silhouette,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Lighting,Retouch,Create,Backdrop,Silhouette,Crop,Resize,Effects,Export,Filters,Mine', order.join());
   document.querySelector('.rail-btn[data-panel="enhance"]').click();
   check('enhance panel opens', $('panel-enhance').classList.contains('active'));
   check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
@@ -1192,6 +1192,39 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('scene: silhouette reset', $('silControls').hidden);
   q('.rail-btn[data-panel="presets"]').click();
   check('scene: overlay hidden outside its panels', $('sceneOverlay').hidden);
+}
+
+// --- v2.1 Lighting Studio ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  const pixels = () => Array.from($('editCanvas')._putImage.data);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  $('btnReset').click(); await sleep(300);
+  const plain = pixels();
+  q('.rail-btn[data-panel="lighting"]').click();
+  check('lighting: panel opens', $('panel-lighting').classList.contains('active'));
+  check('lighting: ten presets', document.querySelectorAll('[data-light-preset]').length === 10);
+  check('lighting: three sections with all sliders', $('light-hi').querySelectorAll('.adj-row').length === 8 &&
+    $('light-sh').querySelectorAll('.adj-row').length === 8 && $('light-dir').querySelectorAll('.adj-row').length === 7);
+  q('[data-light-preset="dramatic-portrait"]').click(); await sleep(400);
+  const lit = pixels();
+  check('lighting: preset changes the render', !same(plain, lit));
+  check('lighting: preset marked', q('[data-light-preset="dramatic-portrait"]').getAttribute('aria-pressed') === 'true');
+  $('lightBefore').click(); await sleep(400);
+  check('lighting: before shows the unlit photo', same(plain, pixels()));
+  $('lightBefore').click(); await sleep(400);
+  check('lighting: after returns', same(lit, pixels()));
+  $('lightOn').click(); await sleep(400);
+  check('lighting: master switch off', same(plain, pixels()));
+  $('lightOn').click(); await sleep(400);
+  $('btnUndo').click(); await sleep(400);
+  check('lighting: undo restores the switch', !$('lightOn').checked && same(plain, pixels()));
+  $('btnRedo').click(); await sleep(400);
+  check('lighting: redo', $('lightOn').checked && same(lit, pixels()));
+  $('lightReset').click(); await sleep(400);
+  check('lighting: reset', same(plain, pixels()) && !q('[data-light-preset].active'));
+  q('.rail-btn[data-panel="presets"]').click();
 }
 
 check('no page errors', (window.errors || []).length === 0, (window.errors || []).slice(0, 3).join(' | '));
