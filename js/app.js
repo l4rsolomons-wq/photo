@@ -16,18 +16,38 @@
   var PREVIEW_MAX = 1600;
   // Adaptive preview resolution: phones render at a smaller working size so
   // sliders stay fluid; export always renders at full resolution.
+  /* While the user is actively dragging a slider or brushing on a touch
+     device, previews render at a reduced size so feedback stays fluid;
+     on release the full preview resolution renders. Export/Accurate are
+     never affected. */
+  var interacting = false;
+  var coarsePointer = false;
+  try { coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) {}
   function previewMax() {
+    var base = PREVIEW_MAX;
     try {
       var small = window.matchMedia('(max-width: 760px)').matches;
       var coarse = window.matchMedia('(pointer: coarse)').matches;
       // Low-memory phones (e.g. 4 GB RAM): smaller previews keep sliders fluid
       // and leave headroom for the full-size buffers export needs.
-      if (coarse && navigator.deviceMemory && navigator.deviceMemory <= 4) return 950;
-      if (small || (coarse && window.innerWidth < 1024)) return 1100;
-      if (navigator.deviceMemory && navigator.deviceMemory <= 4) return 1280;
+      if (coarse && navigator.deviceMemory && navigator.deviceMemory <= 4) base = 950;
+      else if (small || (coarse && window.innerWidth < 1024)) base = 1100;
+      else if (navigator.deviceMemory && navigator.deviceMemory <= 4) base = 1280;
     } catch (e) { /* older engines: fall through */ }
-    return PREVIEW_MAX;
+    if (interacting && coarsePointer) base = Math.min(base, 680);
+    return base;
   }
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target;
+    try {
+      if (t && t.matches && (t.matches('input[type="range"]') || (t.closest && t.closest('canvas')))) interacting = true;
+    } catch (err) {}
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(function (ev) {
+    document.addEventListener(ev, function () {
+      if (interacting) { interacting = false; requestRender(); }
+    }, true);
+  });
   /* Phones reporting ≤4 GB RAM get a capped working copy for very large
      photos, so a 24 MP+ image cannot exhaust memory while editing. */
   function lowMemDevice() {
@@ -430,18 +450,34 @@
   }
 
   /* ---------------- rendering ---------------- */
-  var renderQueued = false;
+  var renderQueued = false, lastRenderAt = 0, renderDefer = null;
   function requestRender() {
-    if (renderQueued || !state.image) return;
+    if (!state.image || renderQueued || renderDefer) return;
+    var now = performance.now();
+    // During a touch drag, coalesce renders to ~14fps: the deferred frame
+    // always renders the latest state, and the release render is immediate.
+    if (interacting && coarsePointer && now - lastRenderAt < 70) {
+      renderDefer = setTimeout(function () {
+        renderDefer = null;
+        renderQueued = true;
+        requestAnimationFrame(function () { renderQueued = false; lastRenderAt = performance.now(); renderNow(); });
+      }, 70 - (now - lastRenderAt));
+      return;
+    }
     renderQueued = true;
-    requestAnimationFrame(function () {
-      renderQueued = false;
-      renderNow();
-    });
+    requestAnimationFrame(function () { renderQueued = false; lastRenderAt = performance.now(); renderNow(); });
   }
   /* off-thread rendering for heavy effects (progressive enhancement) */
   var renderWorker = null, workerDisabled = false, workerBusy = false;
-  var workerToken = 0, workerPending = null, workerPendingGeo = null;
+  var workerToken = 0, workerPending = null, workerPendingGeo = null, workerInflightSnap = null;
+  /* Geometry snapshot taken when a worker request is created, so a finished
+     frame can be painted honestly even if a newer request has since
+     overwritten the live frame fields. */
+  function snapFrame(f) {
+    if (!f) return null;
+    return { photoKey: f.photoKey, renderKey: f.renderKey, region: f.region, layout: f.layout,
+      bg: f.bg, geo: f.geo, guide: f.guide, guideKey: f.guideKey, original: f.original };
+  }
   function getRenderWorker() {
     if (workerDisabled) return null;
     if (renderWorker) return renderWorker;
@@ -465,6 +501,7 @@
   }
   function dispatchWorker(req) {
     workerBusy = true;
+    workerInflightSnap = req.frameSnap || null;
     $('renderingChip').hidden = false;
     var copy = new Uint8ClampedArray(req.data);
     try {
@@ -493,6 +530,17 @@
     if (workerPending) {
       var next = workerPending;
       workerPending = null;
+      // Paint the frame that just finished before starting the next one:
+      // while a touch drag is streaming new requests this keeps the photo
+      // moving instead of freezing until release. The queued frame paints
+      // right after, so the final on-screen result is unchanged. Desktop
+      // and Accurate Preview keep the previous paint-latest-only behavior.
+      if (interacting && coarsePointer && !accurate.isOn() && workerInflightSnap && msg.data) {
+        var midResult = { data: new Uint8ClampedArray(msg.data), width: msg.width, height: msg.height };
+        var midGeo = workerInflightSnap;
+        globalCache = { key: midGeo.renderKey, data: midResult };
+        drawRenderResult(midResult, midGeo);
+      }
       dispatchWorker(next);
       return;
     }
@@ -930,6 +978,7 @@
         preset: info.engine, smoothKey: smoothKey
       };
       frame.renderKey = renderKey;
+      req.frameSnap = snapFrame(frame);
       workerPendingGeo = frame;
       pendingBaseKey = photoKey;
       if (workerBusy) { workerPending = req; return; }
@@ -1590,6 +1639,7 @@
     updateRailStatus();
     if (thumbTimer) clearTimeout(thumbTimer);
     var step = function () {
+      if (interacting) { thumbTimer = setTimeout(step, 250); return; }
       var n = 0;
       while (thumbQueue.length && n < 2) {
         var id = thumbQueue.shift();
@@ -2545,9 +2595,64 @@
   });
   document.querySelectorAll('.sheet-expand').forEach(function (b) {
     b.addEventListener('click', function () {
+      document.body.style.removeProperty('--sheet-h');
+      document.body.classList.remove('sheet-collapsed');
       var tall = document.body.classList.toggle('sheet-tall');
       document.querySelectorAll('.sheet-expand').forEach(function (x) { x.setAttribute('aria-pressed', String(tall)); });
     });
+  });
+  /* Draggable sheet handle: drag to resize, tap to collapse/expand.
+     The panel is in normal flow, so the photo area grows/shrinks with it
+     and the image is never covered. */
+  document.querySelectorAll('.sheet-handle').forEach(function (sheetHandle) {
+    var dragStartY = null, dragStartH = 0, dragMoved = 0, dragH = 0, wasCollapsed = false;
+    function sheetPx() {
+      var panels = [document.getElementById('leftPanel'), document.getElementById('inspector')];
+      for (var i = 0; i < panels.length; i++) {
+        if (panels[i] && panels[i].classList.contains('open')) return panels[i].getBoundingClientRect().height;
+      }
+      return Math.round(Math.min(360, Math.max(176, window.innerHeight * 0.36)));
+    }
+    sheetHandle.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      dragStartY = e.clientY; dragMoved = 0;
+      wasCollapsed = document.body.classList.contains('sheet-collapsed');
+      dragStartH = sheetPx(); dragH = dragStartH;
+      document.body.classList.add('sheet-dragging');
+      try { sheetHandle.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    sheetHandle.addEventListener('pointermove', function (e) {
+      if (dragStartY == null) return;
+      var dy = e.clientY - dragStartY;
+      dragMoved = Math.max(dragMoved, Math.abs(dy));
+      if (dragMoved > 6) {
+        document.body.classList.remove('sheet-collapsed', 'sheet-tall');
+        document.querySelectorAll('.sheet-expand').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+      }
+      var maxH = Math.round(window.innerHeight * 0.62);
+      dragH = Math.min(maxH, Math.max(120, Math.round(dragStartH - dy)));
+      document.body.style.setProperty('--sheet-h', dragH + 'px');
+    });
+    function sheetEnd() {
+      if (dragStartY == null) return;
+      dragStartY = null;
+      document.body.classList.remove('sheet-dragging');
+      if (dragMoved < 6) {
+        /* tap: expand if it was collapsed, collapse otherwise */
+        document.body.style.removeProperty('--sheet-h');
+        if (wasCollapsed) document.body.classList.remove('sheet-collapsed');
+        else {
+          document.body.classList.add('sheet-collapsed');
+          document.body.classList.remove('sheet-tall');
+          document.querySelectorAll('.sheet-expand').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+        }
+      } else if (dragH < 132) {
+        document.body.style.removeProperty('--sheet-h');
+        document.body.classList.add('sheet-collapsed');
+      }
+    }
+    sheetHandle.addEventListener('pointerup', sheetEnd);
+    sheetHandle.addEventListener('pointercancel', sheetEnd);
   });
 
   /* A swipe that starts on a slider scrolls the panel: the browser cancels
