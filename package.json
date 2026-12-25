@@ -1,6 +1,6 @@
 {
   "name": "prism-photo-editor",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "description": "Prism \u2014 a fully offline, non-AI photo editor with 163 professional presets. Static site: deploy index.html anywhere (e.g. GitHub Pages).",
   "scripts": {

@@ -12,7 +12,7 @@ on:
         default: false
       release_tag:
         description: 'GitHub Release tag'
-        default: 'prism-android-v1.0.0'
+        default: 'prism-android-v1.1.0'
   push:
     tags:
       - 'prism-android-v*'
@@ -85,8 +85,6 @@ jobs:
               echo "keyAlias=${KEY_ALIAS_SECRET:-prism}"
               echo "keyPassword=$KEY_PW_SECRET"
             } > android/keystore.properties
-          elif [ -f android/keystore.properties ]; then
-            echo "Using committed android/keystore.properties (see README_ANDROID.md)."
           else
             echo "::warning::No signing keystore found - generating a throwaway CI key (signature will differ per build)."
             keytool -genkeypair -keystore "$RUNNER_TEMP/ci.keystore" -alias ci -keyalg RSA -keysize 2048 \
@@ -123,15 +121,23 @@ jobs:
           "$BT/aapt" dump badging "$APK" | sed -n '1,4p'
           echo "Permissions requested:"
           "$BT/aapt" dump permissions "$APK" || true
-          cp "$APK" prism-photo-editor-2.4.0.apk
-          SIZE=$(stat -c %s prism-photo-editor-2.4.0.apk)
-          echo "prism-photo-editor-2.4.0.apk — $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
-          sha256sum prism-photo-editor-2.4.0.apk
+          if "$BT/aapt" dump permissions "$APK" | grep -q "uses-permission"; then
+            echo "::error::APK requests permissions; Prism must request none (local-only privacy policy)."
+            exit 1
+          fi
+          echo "OK: APK requests zero permissions." 
+          VER=$(node -p "require('./package.json').version")
+          OUT="prism-photo-editor-$VER.apk"
+          cp "$APK" "$OUT"
+          SIZE=$(stat -c %s "$OUT")
+          echo "$OUT — $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum "$OUT"
+          echo "APK_OUT=$OUT" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: prism-photo-editor-2.4.0
-          path: prism-photo-editor-2.4.0.apk
+          name: prism-photo-editor-apk
+          path: prism-photo-editor-*.apk
 
       - name: Publish GitHub Release asset
         if: github.event_name == 'push' || inputs.publish_release
@@ -140,15 +146,15 @@ jobs:
           INPUT_TAG: ${{ inputs.release_tag }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then TAG="$GITHUB_REF_NAME"; else TAG="$INPUT_TAG"; fi
-          NOTES="Prism Photo Editor 2.4.0 for Android (standalone app, works offline, no Google Play Services needed).
+          NOTES="Prism Photo Editor for Android (standalone app, works offline, no Google Play Services needed).
 
-          Install: download prism-photo-editor-2.4.0.apk, open it, allow installation from your browser/Files app if asked, then tap Install. See the Install Prism section on the website for Huawei/EMUI steps.
+          Install: download the APK file, open it, allow installation from your browser/Files app if asked, then tap Install. See the Install Prism section on the website for Huawei/EMUI steps.
 
           Compatibility: Android 6.0+ (minSdk 23), optimized for Android 10 / EMUI 10.1 devices with 4 GB RAM such as the Huawei P Smart 2021. Package: io.github.l4rsolomons.prism."
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating asset on existing release $TAG"
-            gh release upload "$TAG" prism-photo-editor-2.4.0.apk --clobber
+            gh release upload "$TAG" prism-photo-editor-*.apk --clobber
           else
-            gh release create "$TAG" prism-photo-editor-2.4.0.apk \
-              --title "Prism Photo Editor 2.4.0 (Android APK)" --notes "$NOTES"
+            gh release create "$TAG" prism-photo-editor-*.apk \
+              --title "Prism Photo Editor (Android APK)" --notes "$NOTES"
           fi

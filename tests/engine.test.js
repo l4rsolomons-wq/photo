@@ -346,7 +346,7 @@ check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, '
 /* ---- service worker static audit ---- */
 {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  check('sw cache version v18', /prism-v18/.test(sw));
+  check('sw cache version v19', /prism-v19/.test(sw));
   check('sw precaches app shell', ['./', './index.html', './css/styles.css', './js/engine.js', './js/looks.js', './js/enhance.js', './js/resize.js', './js/studio.js', './js/presets.js', './js/worker.js', './manifest.webmanifest'].every(a => sw.includes("'" + a + "'")));
   check('sw handles SKIP_WAITING', sw.includes('SKIP_WAITING'));
   const installBlock = sw.split('message')[0];

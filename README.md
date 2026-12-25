@@ -452,13 +452,42 @@ previews (bilateral/halftone) are offloaded to `js/worker.js` when
 available so the UI never stalls. This keeps sliders fluid while
 exports stay pristine.
 
-## Privacy & offline guarantee
+## Privacy & offline guarantee (Phase 9 audit)
 
-- No network calls of any kind after the shell is cached (the service
-  worker only ever caches this app's own same-origin files).
-- No analytics, telemetry, cookies, or accounts.
-- Custom presets live in `localStorage`; photos never leave the device.
-- Works from `file://` too (storage-supported features degrade gracefully).
+**Your photos, edits, presets and settings never leave your device.**
+This was audited across the whole codebase (Phase 9): there is no
+`fetch`, XHR, WebSocket, beacon, analytics or telemetry anywhere in the
+app code, no external fonts/scripts/images, and no cookies or accounts.
+During editing Prism makes **no network requests at all** — verified with
+browser network inspection through import, editing, undo, export and
+offline use. The only network traffic ever is *app delivery*: loading
+this website (or updating the PWA) downloads Prism's own files, which
+never includes your photos or settings.
+
+Where things live, in plain language:
+
+- **Photos and edits** — only in memory while a tab/app session is open.
+  Nothing is uploaded or stored remotely. **Export** writes a new file to
+  your device (Downloads, or the share sheet *you* choose); your original
+  file is never overwritten.
+- **Saved looks (My Presets)** — the browser/app's `localStorage` on this
+  device only (one key, `prism.customPresets.v1`).
+- **App cache** — the service worker caches only the editor's own files
+  (HTML/CSS/JS/icons) so Prism works offline. It never contains photos.
+  Cache updates replace app files only; they never touch your looks,
+  preferences or exported files.
+- **Autosaves/recovery** — there are none, and nothing is synced: edits
+  live in the session until you export or save a look. Closing the tab
+  discards unsaved edits; your original photo is untouched.
+- **Android APK** — same architecture: everything in the app's private
+  storage, fully offline, and the APK requests **no permissions at all**
+  (no INTERNET), so it cannot transmit anything even if it wanted to.
+
+Use **Privacy & local data** (in Help, or the Install dialog) to see what
+is stored on this device and to clear the app cache, delete saved looks,
+or delete all Prism data — with confirmations, and without touching
+browser data or files unrelated to Prism. Works from `file://` too
+(storage-supported features degrade gracefully).
 
 ## Keyboard shortcuts
 

@@ -2,7 +2,7 @@
 :root{
   --bg:#17181c; --panel:#1f2026; --panel2:#26272f; --panel3:#2c2d36;
   --border:#33343f; --border-soft:#2a2b34;
-  --text:#e8ecf3; --text-dim:#9aa3b2; --text-faint:#6b7385;
+  --text:#e8ecf3; --text-dim:#9aa3b2; --text-faint:#7d8698;
   --accent:#5b9dff; --accent-dim:#2c4a73; --amber:#f2b264; --green:#51cf8e; --red:#ff7a7a;
   --radius:10px; --rail-w:64px; --left-w:276px; --right-w:296px; --toolbar-h:54px;
   --shadow:0 10px 34px rgba(0,0,0,.5);
@@ -984,3 +984,26 @@ body.fs-preview #leftPanel,body.fs-preview #inspector,body.fs-preview #mobileNav
 .hsl-actions .ghost-btn{flex:1 1 90px;justify-content:center;min-width:0;padding-left:4px;padding-right:4px}
 .hsl-actions .ghost-btn:disabled{opacity:.4}
 @media (pointer:coarse){.hsl-actions .ghost-btn{min-height:44px}}
+
+/* ---- Phase 9: welcome card, glossary, privacy actions, accessibility ---- */
+.welcome-card{position:fixed;left:16px;bottom:16px;width:min(384px,calc(100vw - 32px));max-height:min(72dvh,560px);overflow-y:auto;background:var(--panel,#1e1f26);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:18px 18px 14px;z-index:45;box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.welcome-card h2{margin:0 24px 6px 0;font-size:19px}
+.welcome-card ol{margin:10px 0 14px;padding-left:20px;line-height:1.5;font-size:14px}
+.welcome-card li{margin:6px 0}
+.welcome-sub{margin:0;color:var(--text-dim);font-size:14px;line-height:1.5}
+.welcome-x{position:absolute;top:8px;right:8px}
+.welcome-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.welcome-note{margin:12px 0 0;font-size:12.5px;color:var(--text-dim)}
+.link-btn{background:none;border:none;color:var(--accent);cursor:pointer;font:inherit;padding:0;text-decoration:underline;min-height:44px}
+.glossary{margin:8px 0 4px}
+.glossary dt{font-weight:600;margin-top:10px}
+.glossary dd{margin:2px 0 0;color:var(--text-dim);line-height:1.5}
+.privacy-actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px}
+.danger-btn{border-color:var(--red);color:var(--red)}
+.danger-btn:hover{background:rgba(255,122,122,.12)}
+@media (max-width:1024px){
+  .welcome-card{left:12px;right:12px;bottom:auto;top:64px;width:auto;max-height:52dvh}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+}

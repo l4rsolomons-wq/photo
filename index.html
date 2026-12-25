@@ -45,9 +45,11 @@
     <span class="tool-sep"></span>
     <button id="btnUndo" class="tool-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
       <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a7 7 0 0 1 0 14h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="only-wide">Undo</span>
     </button>
     <button id="btnRedo" class="tool-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
       <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9h-9a7 7 0 0 0 0 14h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="only-wide">Redo</span>
     </button>
     <button id="btnHoldCompare" class="tool-btn" title="Hold to see the original (or press and hold Space)" aria-label="Hold to compare original" disabled>
       <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
@@ -914,7 +916,7 @@
       <!-- stage -->
       <div id="stageWrap" hidden>
         <div id="stage">
-          <canvas id="editCanvas" width="320" height="200"></canvas>
+          <canvas id="editCanvas" width="320" height="200" role="img" aria-label="Photo being edited"></canvas>
           <canvas id="originalCanvas" width="320" height="200" hidden></canvas>
           <div id="splitHandle" hidden><span class="split-knob">‹›</span></div>
           <span class="cmp-label before" id="labelBefore" hidden>Before</span>
@@ -1131,6 +1133,7 @@
       <button type="button" class="xp-btn" data-xp="small">Small File</button>
       <button type="button" class="xp-btn" data-xp="whatsapp">WhatsApp Optimized</button>
     </div>
+    <p class="panel-hint">Not sure? JPEG + High Quality is a safe default for sharing. For print or archiving, choose PNG + Maximum Quality at Original resolution.</p>
     <h3 class="group-title">Format</h3>
     <div class="format-row" id="formatRow">
       <button class="format-btn active" data-format="image/jpeg">JPEG<small>smallest · photos</small></button>
@@ -1190,6 +1193,21 @@
       <p><strong>Fabric &amp; Veil</strong> enhances the fabric already in the photo — weave and stitching texture, satin sheen, velvet depth, lace clarity, fold modelling and a bridal veil group. It invents no pattern. Restrict it to the subject, the background, or a mask you paint.</p>
       <p><strong>Atmosphere</strong> adds Soft Focus, film Halation, Bloom and a movable Vignette, each with its own on/off. The glow effects can be masked; the vignette frames the whole photo.</p>
       <p><strong>Body Contouring</strong> reshapes locally with Push, Pull, Expand and Contract brushes, and Restore brings the original shape back. Nothing is detected automatically — you choose the area, and Undo always recovers the original.</p>
+      <h3>Plain-English glossary</h3>
+      <dl class="glossary">
+        <dt>Preset / look</dt><dd>A saved recipe of settings. Applying one never destroys your photo — every slider stays adjustable and Undo brings the previous state back.</dd>
+        <dt>Halation</dt><dd>The warm, hazy glow film cameras produce around bright highlights (think neon signs at night). Prism adds it only around bright areas.</dd>
+        <dt>Bloom</dt><dd>A soft neutral glow around highlights — similar feel to halation, but cleaner and tintable.</dd>
+        <dt>Soft Focus</dt><dd>A gentle dreamy blur blended over the photo, kept off sharp details like eyes when you lower Detail preservation.</dd>
+        <dt>Curves</dt><dd>A graph that remaps brightness: drag the curve to brighten shadows or highlights precisely. The diagonal line means “no change”.</dd>
+        <dt>HSL Mixer</dt><dd>Hue, Saturation and Luminance per colour range (reds, greens, blues…) — e.g. make skies deeper blue without touching skin.</dd>
+        <dt>Feathering</dt><dd>How softly a mask or vignette edge fades. Higher feathering = smoother, less visible transition.</dd>
+        <dt>Edge Protection</dt><dd>Keeps strong edges (outlines, hair, object borders) from being warped or sharpened across.</dd>
+        <dt>Contouring</dt><dd>Brush-based reshaping (push/pull/expand/contract). You choose the area; nothing is detected automatically.</dd>
+        <dt>Mask / scope</dt><dd>Which part of the photo an effect applies to: everything, the selected subject/background, or an area you paint.</dd>
+        <dt>Vignette</dt><dd>Gentle darkening toward the corners that draws the eye to the centre.</dd>
+        <dt>Accurate Preview</dt><dd>A full-resolution render that matches your final export exactly, so you can judge fine detail.</dd>
+      </dl>
       <h3>Keyboard shortcuts</h3>
       <table class="shortcut-table">
         <tr><td><kbd>Ctrl/⌘ O</kbd></td><td>Open image</td></tr>
@@ -1206,7 +1224,11 @@
       <h3>Installing offline (PWA)</h3>
       <p>After the first load, Prism is cached as a progressive web app. Choose “Install” in your browser’s address bar to add it to your desktop or home screen, then edit with no connection at all — the status dot in the bottom bar shows Online/Offline, and an “Offline ready ✓” chip appears once caching completes. Updates never interrupt a session: a banner lets you reload when you choose. On mobile, panels become a bottom sheet with a swipeable preset strip, pinch zooms the photo, and Export uses the system share sheet when available.</p>
     </div>
-    <div class="modal-actions"><button id="btnHelpOk" class="cta-btn">Got it</button></div>
+    <div class="modal-actions">
+      <button id="btnHelpPrivacy" class="ghost-btn">Privacy &amp; local data</button>
+      <button id="btnReplayTour" class="ghost-btn">Show welcome tour again</button>
+      <button id="btnHelpOk" class="cta-btn">Got it</button>
+    </div>
   </div>
 </div>
 
@@ -1221,25 +1243,73 @@
       <p>Prism runs entirely on your device — no account, no uploads, no tracking. Choose how to install:</p>
       <h3>Android app (APK)</h3>
       <p>A standalone Android app with the same editor, working fully offline. It does <strong>not</strong> need Google Play Services, so it runs on Huawei phones with EMUI exactly as it does on any other Android.</p>
-      <p class="install-meta"><span id="apkVersion">Version 2.4.0 · build 1</span> · <span id="apkSize">Size: 3.4 MB</span> · Android 6.0 or newer (optimized for Android 10 / EMUI 10.1 phones with 4 GB RAM, e.g. Huawei P Smart 2021)</p>
-      <p><a class="cta-btn install-apk" id="btnApkDownload" href="https://github.com/l4rsolomons-wq/photo/releases/download/prism-android-v1.0.0/prism-photo-editor-2.4.0.apk" download>Download Android APK</a></p>
+      <p class="install-meta"><span id="apkVersion">Version 2.5.0 · build 2</span> · <span id="apkSize">Size: 0.0 MB</span> · Android 6.0 or newer (optimized for Android 10 / EMUI 10.1 phones with 4 GB RAM, e.g. Huawei P Smart 2021)</p>
+      <p><a class="cta-btn install-apk" id="btnApkDownload" href="https://github.com/l4rsolomons-wq/photo/releases/download/prism-android-v1.1.0/prism-photo-editor-2.5.0.apk" download>Download Android APK</a></p>
       <p class="install-warn">When you open the downloaded file, Android may ask you to allow installs from your browser or Files app (“Install unknown apps”). That permission applies only to the source you downloaded from — allow it there, then tap <strong>Install</strong>.</p>
       <ol>
         <li>Tap <strong>Download Android APK</strong> above.</li>
-        <li>Open <code>prism-photo-editor-2.4.0.apk</code> from the notification shade, or from Files → Downloads.</li>
+        <li>Open <code>prism-photo-editor-2.5.0.apk</code> from the notification shade, or from Files → Downloads.</li>
         <li>If asked, allow installation from that source (browser or file manager), then tap <strong>Install</strong>.</li>
         <li>Open <strong>Prism Photo Editor</strong> from your app drawer — no sign-in, works offline.</li>
       </ol>
       <h3>Install in your browser (PWA)</h3>
       <p>Add Prism to your home screen as a web app — the same editor, no download.</p>
+      <p><button class="ghost-btn" id="btnInstallPrivacy">Privacy &amp; local data</button> <span>See exactly what Prism stores on this device — and clear it.</span></p>
       <p><button class="ghost-btn" id="btnPwaInstall" disabled>Install on this phone</button> <span id="pwaInstallHint">If this stays greyed out, use your browser menu’s “Install app” / “Add to Home screen” instead.</span></p>
       <h3>Updating</h3>
-      <p>Download the newest APK from this page and install it over the old one — your photos and saved looks (My Presets) stay on the device. The browser version updates itself when the “new version ready” banner appears.</p>
+      <p>Download the newest APK from this page and install it over the old one — your photos and saved looks (My Presets) stay on the device. (Coming from the first 2.4.0 APK? That build was signed with a different key: uninstall it first, then install this one.) The browser version updates itself when the “new version ready” banner appears.</p>
       <h3>Uninstalling</h3>
       <p>Long-press the Prism icon and tap <strong>Uninstall</strong> (or use Settings → Apps → Prism Photo Editor → Uninstall). Remove the browser version the same way from your home screen.</p>
     </div>
     <div class="modal-actions"><button id="btnInstallOk" class="cta-btn">Done</button></div>
   </div>
+</div>
+
+
+<div class="modal-backdrop" id="privacyModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+    <div class="modal-head">
+      <h2 id="privacyTitle">Privacy &amp; local data</h2>
+      <button class="icon-btn" id="btnPrivacyClose" aria-label="Close">✕</button>
+    </div>
+    <div class="help-body">
+      <p><strong>Everything you do in Prism stays on this device.</strong> Photos are processed in memory, never uploaded. There is no account, no analytics, no tracking and no cloud sync — during editing Prism makes no network requests at all. (Opening this website or installing an update downloads only the app's own files; that never includes your photos or settings.)</p>
+      <h3>Where your data lives</h3>
+      <dl class="glossary">
+        <dt>Your photos &amp; edits</dt><dd>Only in this tab's/app's memory while you edit. Nothing is stored anywhere else. <strong>Export</strong> writes a new file to your device (Downloads folder, or the share sheet if you choose Share) — your original photo file is never overwritten.</dd>
+        <dt>Saved looks (My Presets)</dt><dd id="pvLooks">Stored in this browser/app's local storage, on this device only.</dd>
+        <dt>App cache</dt><dd id="pvCache">The editor's own files, cached by the service worker so Prism works offline. It contains no photos and no settings.</dd>
+        <dt>Autosaves &amp; recovery</dt><dd>Prism has no autosave and no cloud recovery. Edits live in this session until you export or save a look — closing the tab discards unsaved edits, but your original photo file stays untouched.</dd>
+        <dt>Preferences</dt><dd id="pvPrefs">Small settings (like dismissing the welcome card) in local storage on this device.</dd>
+      </dl>
+      <h3>Manage local data</h3>
+      <p>Clearing the app cache only removes the editor's offline files (it re-downloads them next visit) — it does not touch your photos, saved looks or exports. Deleting saved looks removes only your My Presets. “Delete all Prism data” removes saved looks, preferences and cache, then reloads; exported files elsewhere on your device are not touched.</p>
+      <div class="privacy-actions">
+        <button id="btnPvClearCache" class="ghost-btn">Clear app cache</button>
+        <button id="btnPvClearLooks" class="ghost-btn">Delete saved looks</button>
+        <button id="btnPvClearAll" class="ghost-btn danger-btn">Delete all Prism data</button>
+      </div>
+      <p class="panel-hint">In the Android app the same applies: everything lives in the app's private storage on the phone, and exports go only where you save/share them.</p>
+    </div>
+    <div class="modal-actions"><button id="btnPrivacyOk" class="cta-btn">Done</button></div>
+  </div>
+</div>
+
+<div id="welcomeCard" class="welcome-card" hidden role="region" aria-label="Welcome to Prism">
+  <button class="icon-btn welcome-x" id="btnWelcomeSkip" aria-label="Dismiss welcome card">✕</button>
+  <h2>Welcome to Prism</h2>
+  <p class="welcome-sub">A private photo editor that runs 100% on this device — no uploads, no account, works offline.</p>
+  <ol>
+    <li><strong>Open a photo</strong> — tap Open, drop an image anywhere, or try the sample.</li>
+    <li><strong>Pick a preset</strong> in the left rail, then fine-tune with sliders. Nothing is destructive and every step stays adjustable.</li>
+    <li><strong>Compare anytime</strong> — hold <kbd>Space</kbd> (or the Compare button) to see the original; Undo is always one tap away.</li>
+    <li><strong>Export</strong> when you like it. Your original file is never overwritten.</li>
+  </ol>
+  <div class="welcome-actions">
+    <button id="btnWelcomeSample" class="cta-btn">Try the sample photo</button>
+    <button id="btnWelcomeStart" class="ghost-btn">Start editing</button>
+  </div>
+  <p class="welcome-note">New here? The sample photo is a safe way to explore. <button class="link-btn" id="btnWelcomePrivacy" type="button">See privacy &amp; local data</button></p>
 </div>
 
 <div id="busyOverlay" hidden><span class="spinner big"></span><p id="busyText">Rendering at full resolution…</p></div>
