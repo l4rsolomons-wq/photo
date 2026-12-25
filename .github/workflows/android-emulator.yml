@@ -28,9 +28,19 @@ jobs:
       - name: Install Android SDK packages (API 35 build + API 29 emulator image)
         # ubuntu-latest runners ship the Android SDK at $ANDROID_HOME.
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          sdkmanager --version
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [ ! -d "$SDK/cmdline-tools" ] && [ -d /opt/android-sdk ]; then SDK=/opt/android-sdk; fi
+          echo "Using Android SDK at $SDK"
+          ls "$SDK" || true
+          SDKM="$(find "$SDK" -name sdkmanager -type f 2>/dev/null | head -1)"
+          echo "sdkmanager: $SDKM"
+          BIN_DIR="$(dirname "$SDKM")"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_HOME="$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          "$SDKM" --version
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64"
 
       - name: Enable KVM for the emulator
