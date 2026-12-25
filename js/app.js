@@ -2056,6 +2056,7 @@
     $('btnHoldCompare').disabled = false;
   }
   function finalizeLoad(meta) {
+    dismissWelcome(true);
     state.image = meta;
     // fresh edit session for the new photo
     state.presetId = 'none';
@@ -2592,9 +2593,122 @@
   wireModal('exportModal', ['btnExportClose', 'btnExportCancel']);
   wireModal('helpModal', ['btnHelpClose', 'btnHelpOk']);
   wireModal('installModal', ['btnInstallClose', 'btnInstallOk']);
-  $('btnHelp').addEventListener('click', function () { $('helpModal').hidden = false; });
+  wireModal('privacyModal', ['btnPrivacyClose', 'btnPrivacyOk']);
+  function openModal(id, focusId) {
+    var m = $(id); if (!m) return;
+    m.hidden = false;
+    var f = focusId && $(focusId);
+    if (f && f.focus) setTimeout(function () { try { f.focus(); } catch (e) {} }, 30);
+  }
+  $('btnHelp').addEventListener('click', function () { openModal('helpModal', 'btnHelpClose'); });
   var btnInstall = $('btnInstall');
-  if (btnInstall) btnInstall.addEventListener('click', function () { $('installModal').hidden = false; });
+  if (btnInstall) btnInstall.addEventListener('click', function () { openModal('installModal', 'btnInstallClose'); });
+
+  /* ---------------- Privacy & local data ---------------- */
+  function fmtBytes(n) {
+    if (!isFinite(n) || n < 0) return 'unknown size';
+    if (n < 1024) return Math.round(n) + ' bytes';
+    if (n < 1048576) return Math.round(n / 1024) + ' KB';
+    return (Math.round(n / 104857.6) / 10) + ' MB';
+  }
+  function renderPrivacy() {
+    try {
+      var n = 0, bytes = 0;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('prism.') === 0) { n++; var v = localStorage.getItem(k); bytes += (v ? v.length : 0) + k.length; }
+      }
+      var looksEl = $('pvLooks'), cacheEl = $('pvCache'), prefsEl = $('pvPrefs');
+      if (looksEl) looksEl.textContent = customs.length
+        ? 'You have ' + customs.length + ' saved look' + (customs.length === 1 ? '' : 's') + ' stored in this browser/app on this device only (about ' + fmtBytes(bytes) + ').'
+        : 'No saved looks yet. Looks you save with “Save my look” will be stored here, on this device only.';
+      if (prefsEl) prefsEl.textContent = n
+        ? n + ' small Prism preference item' + (n === 1 ? '' : 's') + ' in local storage on this device.'
+        : 'No saved preferences.';
+      if (cacheEl && window.caches && caches.keys && navigator.storage && navigator.storage.estimate) {
+        caches.keys().then(function (ks) {
+          return navigator.storage.estimate().then(function (e) { return { ks: ks, usage: e.usage }; });
+        }).then(function (r) {
+          cacheEl.textContent = 'The editor’s own files, cached by the service worker so Prism works offline. It contains no photos and no settings. On this device: ' +
+            r.ks.length + ' cache(s) using about ' + fmtBytes(r.usage || 0) + '.';
+        }).catch(function () {});
+      }
+    } catch (e) { /* storage unavailable: static text stays */ }
+  }
+  function openPrivacy() {
+    var h = $('helpModal'), im = $('installModal');
+    if (h) h.hidden = true;
+    if (im) im.hidden = true;
+    renderPrivacy(); openModal('privacyModal', 'btnPrivacyClose');
+  }
+  function clearPrismCache() {
+    if (!window.caches || !caches.keys) return Promise.resolve(false);
+    return caches.keys().then(function (ks) {
+      return Promise.all(ks.filter(function (k) { return k.indexOf('prism-') === 0; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return true; }).catch(function () { return false; });
+  }
+  function reloadSoon() { setTimeout(function () { try { location.reload(); } catch (e) {} }, 450); }
+  var btnPvCache = $('btnPvClearCache');
+  if (btnPvCache) btnPvCache.addEventListener('click', function () {
+    if (!window.confirm('Clear the app cache?\n\nThis removes only the editor’s offline files. Your photos, saved looks and exports are not touched. Prism will reload and download its files again (needs a connection once).')) return;
+    clearPrismCache().then(function (ok) {
+      if (ok) { toast('App cache cleared — reloading…'); reloadSoon(); }
+      else toast('Could not clear the app cache in this browser.');
+    });
+  });
+  var btnPvLooks = $('btnPvClearLooks');
+  if (btnPvLooks) btnPvLooks.addEventListener('click', function () {
+    if (!customs.length) { toast('No saved looks to delete.'); return; }
+    if (!window.confirm('Delete all ' + customs.length + ' saved looks?\n\nThis removes your My Presets looks from this device. It cannot be undone. Exported photos are not affected.')) return;
+    customs = [];
+    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    renderCustomList(); renderPrivacy();
+    toast('Saved looks deleted.');
+  });
+  var btnPvAll = $('btnPvClearAll');
+  if (btnPvAll) btnPvAll.addEventListener('click', function () {
+    if (!window.confirm('Delete ALL Prism data on this device?\n\nRemoves saved looks, preferences and the app cache, then reloads. Exported files elsewhere on your device are not touched. This cannot be undone.')) return;
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('prism.') === 0) keys.push(k); }
+      keys.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+    customs = [];
+    clearPrismCache().then(function () { toast('All Prism data deleted — reloading…'); reloadSoon(); });
+  });
+  ['btnHelpPrivacy', 'btnInstallPrivacy', 'btnWelcomePrivacy'].forEach(function (id) {
+    var b = $(id);
+    if (b) b.addEventListener('click', openPrivacy);
+  });
+
+  /* ---------------- Welcome card (first run) ---------------- */
+  var WELCOME_KEY = 'prism.welcome.v1';
+  function welcomeDone() { try { return !!localStorage.getItem(WELCOME_KEY); } catch (e) { return true; } }
+  function showWelcome(force) {
+    var c = $('welcomeCard');
+    if (!c) return;
+    if (!force && welcomeDone()) return;
+    c.hidden = false;
+  }
+  function dismissWelcome(mark) {
+    var c = $('welcomeCard');
+    if (c) c.hidden = true;
+    if (mark) { try { localStorage.setItem(WELCOME_KEY, '1'); } catch (e) {} }
+  }
+  var btnWSkip = $('btnWelcomeSkip'), btnWStart = $('btnWelcomeStart'), btnWSample = $('btnWelcomeSample');
+  if (btnWSkip) btnWSkip.addEventListener('click', function () { dismissWelcome(true); });
+  if (btnWStart) btnWStart.addEventListener('click', function () { dismissWelcome(true); });
+  if (btnWSample) btnWSample.addEventListener('click', function () {
+    dismissWelcome(true);
+    var sb = $('btnSample');
+    if (sb) sb.click();
+  });
+  var btnReplay = $('btnReplayTour');
+  if (btnReplay) btnReplay.addEventListener('click', function () {
+    $('helpModal').hidden = true;
+    showWelcome(true);
+  });
+  setTimeout(function () { showWelcome(false); }, 500);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
   $('presetSearch').addEventListener('input', renderPresetGrid);
@@ -2607,8 +2721,9 @@
     var mod = e.metaKey || e.ctrlKey;
     if (e.key === 'Escape') {
       if (!$('exportModal').hidden) { $('exportModal').hidden = true; return; }
-      if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
+      if ($('privacyModal') && !$('privacyModal').hidden) { $('privacyModal').hidden = true; return; }
       if ($('installModal') && !$('installModal').hidden) { $('installModal').hidden = true; return; }
+      if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
       if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
       if (creativeUI && creativeUI.key(e)) return;

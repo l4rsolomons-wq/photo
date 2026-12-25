@@ -13,7 +13,7 @@ packaged inside the APK).
 | | |
 |---|---|
 | Package | `io.github.l4rsolomons.prism` |
-| Version | 2.4.0 (versionCode 1) |
+| Version | 2.5.0 (versionCode 2) |
 | Minimum Android | 6.0 (API 23) |
 | Built/tested target | Android 10 (API 29) / EMUI 10.1, optimized for 4 GB RAM devices such as the Huawei P Smart 2021 (Kirin 710A) |
 | Google Play Services | Not required and not used (no GMS APIs, no Firebase) |
@@ -27,8 +27,8 @@ AppGallery/EMUI updates for the best experience.
 
 1. Open the [Prism website](https://l4rsolomons-wq.github.io/photo/) on the
    phone and tap **Install** → **Download Android APK**
-   (or download `prism-photo-editor-2.4.0.apk` from the
-   [GitHub Release](https://github.com/l4rsolomons-wq/photo/releases/tag/prism-android-v1.0.0)).
+   (or download `prism-photo-editor-2.5.0.apk` from the
+   [GitHub Release](https://github.com/l4rsolomons-wq/photo/releases/tag/prism-android-v1.1.0)).
 2. Open the downloaded file (notification shade, or Files → Downloads).
 3. Android may ask you to allow installation from the source you downloaded
    from (browser or Files): this is the standard “install unknown apps”
@@ -72,18 +72,34 @@ features as the website/PWA version.
 
 ## Signing
 
-Release builds are signed with the project's release key
-(alias `prism`, SHA-256 fingerprint
-`B7:E3:C4:73:DE:4F:49:38:00:01:47:31:71:50:11:06:06:4A:EB:25:87:4E:2F:07:67:01:5D:65:63:61:CD:2F`).
-The keystore (`android/prism-release.keystore`) and
-`android/keystore.properties` are committed so CI can produce
-update-compatible signed builds without stored secrets; anyone with this
-repository can therefore re-sign as the same identity — treat the
-repository as the trust root, and keep downloads pointed at the official
-release page. To move signing to GitHub Actions secrets instead, add
-`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` in repo settings —
-the workflow prefers secrets when present (see `.github/workflows/android.yml`).
+Signing keys and passwords are **never committed to this repository**
+(Phase 9 privacy/security policy). Release builds are signed in CI from
+GitHub Actions secrets when present:
+
+- `ANDROID_KEYSTORE_BASE64` — base64 of your `.keystore` file
+- `ANDROID_KEY_ALIAS`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`
+
+To create your own long-lived key (and keep future updates installable
+over each other):
+
+```bash
+keytool -genkeypair -keystore prism-release.keystore -alias prism \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass 'YOUR_STORE_PASSWORD' -keypass 'YOUR_KEY_PASSWORD' \
+  -dname "CN=Prism Photo Editor"
+base64 -w0 prism-release.keystore   # paste into the ANDROID_KEYSTORE_BASE64 secret
+```
+
+Notes on the current release: the 2.4.0 APK (release
+`prism-android-v1.0.0`) was signed with a key that was committed to this
+repository at the time and has since been removed — treat that key as
+exposed and retired. The 2.5.0 APK (`prism-android-v1.1.0`) was signed by
+CI with a build-specific key because no secrets were configured yet, so
+upgrading from 2.4.0 means uninstalling the old app first, then
+installing 2.5.0. Once the secrets above are set with a key you control,
+every following release keeps the same identity and installs as a normal
+update. For local builds, copy `android/keystore.properties.example` to
+`android/keystore.properties` (gitignored) and fill in your own values.
 
 ## Building from source
 
