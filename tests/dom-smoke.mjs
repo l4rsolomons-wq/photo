@@ -478,7 +478,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (15 buttons)', document.querySelectorAll('.mnav-btn').length === 15, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (18 buttons)', document.querySelectorAll('.mnav-btn').length === 18, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -614,7 +614,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   const plain = pixels();
 
   const order = [...document.querySelectorAll('#iconRail .rail-btn span')].map(e => e.textContent);
-  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Lighting,Retouch,Create,Backdrop,Silhouette,Crop,Resize,Effects,Export,Filters,Mine', order.join());
+  check('rail has the sections in order', order.join() === 'Presets,Enhance,Adjust,Lighting,Fabric,Atmosphere,Contour,Retouch,Create,Backdrop,Silhouette,Crop,Resize,Effects,Export,Filters,Mine', order.join());
   document.querySelector('.rail-btn[data-panel="enhance"]').click();
   check('enhance panel opens', $('panel-enhance').classList.contains('active'));
   check('8 one-click profiles', document.querySelectorAll('.profile-btn').length === 8);
@@ -1224,6 +1224,43 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   check('lighting: redo', $('lightOn').checked && same(lit, pixels()));
   $('lightReset').click(); await sleep(400);
   check('lighting: reset', same(plain, pixels()) && !q('[data-light-preset].active'));
+  q('.rail-btn[data-panel="presets"]').click();
+}
+
+// --- v2.3 Fabric & Veil, Atmosphere, Body Contouring ---
+{
+  const $ = id => document.getElementById(id);
+  const q = s => document.querySelector(s);
+  const pixels = () => Array.from($('editCanvas')._putImage.data);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  $('btnReset').click(); await sleep(300);
+  const plain = pixels();
+  check('v2.3: rail buttons exist', !!q('.rail-btn[data-panel="fabric"]') && !!q('.rail-btn[data-panel="atmosphere"]') && !!q('.rail-btn[data-panel="contour"]'));
+  check('v2.3: mobile buttons exist', !!q('.mnav-btn[data-panel="fabric"]') && !!q('.mnav-btn[data-panel="atmosphere"]') && !!q('.mnav-btn[data-panel="contour"]'));
+  q('.rail-btn[data-panel="fabric"]').click();
+  check('fabric: panel opens, ten presets', $('panel-fabric').classList.contains('active') && document.querySelectorAll('[data-fabric-preset]').length === 10);
+  q('[data-fabric-preset="elegant-satin"]').click(); await sleep(500);
+  const fab = pixels();
+  check('fabric: preset changes the render', !same(plain, fab));
+  $('fabricBefore').click(); await sleep(500);
+  check('fabric: before shows the untouched photo', same(plain, pixels()));
+  $('fabricBefore').click(); await sleep(500);
+  $('btnUndo').click(); await sleep(500);
+  check('fabric: undo removes the preset look', same(plain, pixels()));
+  $('btnRedo').click(); await sleep(500);
+  q('.rail-btn[data-panel="atmosphere"]').click();
+  check('atmosphere: panel opens, ten presets', $('panel-atmosphere').classList.contains('active') && document.querySelectorAll('[data-atmo-preset]').length === 10);
+  q('[data-atmo-preset="dramatic-vignette"]').click(); await sleep(500);
+  const atm = pixels();
+  check('atmosphere: preset changes the render', !same(fab, atm));
+  $('atmoBefore').click(); await sleep(500);
+  check('atmosphere: before keeps fabric only', same(fab, pixels()));
+  $('atmoBefore').click(); await sleep(500);
+  q('.rail-btn[data-panel="contour"]').click();
+  check('contour: panel opens with five modes', $('panel-contour').classList.contains('active') && document.querySelectorAll('[data-contour-mode]').length === 5);
+  check('contour: no strokes yet, render untouched', same(atm, pixels()));
+  $('btnReset').click(); await sleep(500);
+  check('v2.3: reset clears all three studios', same(plain, pixels()));
   q('.rail-btn[data-panel="presets"]').click();
 }
 

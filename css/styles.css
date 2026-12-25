@@ -526,7 +526,8 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 .sheet-only,.sheet-tools,.view-extra{display:none}
 
 /* ---------- v2.0 Background Studio + Silhouette Creator ---------- */
-#sceneOverlay{position:absolute;z-index:8;touch-action:none;cursor:default}
+#sceneOverlay,#fabricOverlay,#atmoOverlay,#contourOverlay{position:absolute;z-index:8;touch-action:none;cursor:default}
+#fabricOverlay,#atmoOverlay{cursor:crosshair}
 #panel-backdrop .adj-row label,#panel-silhouette .adj-row label{white-space:normal;overflow:visible;line-height:1.25}
 .scene-grid{display:grid;gap:6px;margin:8px 0}
 .scene-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -534,15 +535,16 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 .scene-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .scene-grid .ghost-btn{min-width:0;padding-left:2px;padding-right:2px;font-size:12px}
 .scene-grid .ghost-btn.active{border-color:var(--accent);background:#24314a;color:#bcd6ff}
+#panel-contour select,#panel-fabric select,#panel-atmosphere select{max-width:100%}
 
 /* ---------- v2.1 Lighting Studio ---------- */
 .light-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
 .light-bar .ghost-btn{min-width:88px}
 .light-bar .ghost-btn.active{border-color:var(--accent);background:#24314a;color:#bcd6ff}
-#panel-lighting .adj-row label{white-space:normal;overflow:visible;line-height:1.25}
+#panel-lighting .adj-row label,#panel-fabric .adj-row label,#panel-atmosphere .adj-row label,#panel-contour .adj-row label{white-space:normal;overflow:visible;line-height:1.25}
 .light-box.modified summary{color:var(--accent)}
 .light-box [data-light-reset]{margin-top:6px}
-@media (pointer:coarse){.light-bar .check-row,.light-bar .ghost-btn,#lightPresets .ghost-btn,.light-box [data-light-reset],.light-box summary{min-height:44px}
+@media (pointer:coarse){.light-bar .check-row,.light-bar .ghost-btn,#lightPresets .ghost-btn,#fabricPresets .ghost-btn,#atmoPresets .ghost-btn,.light-box [data-light-reset],.light-box [data-fabric-reset],.light-box [data-atmo-reset],.light-box summary{min-height:44px}
   .rt-group.light-box summary{display:flex;align-items:center;min-height:44px}}
 
 /* ---------- v1.4 retouching ---------- */
@@ -735,7 +737,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 }
 
 @media (min-width:860px) and (max-width:1024px) and (max-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(15,minmax(0,1fr))}
+  #mobileNav{grid-template-columns:repeat(18,minmax(0,1fr))}
   .mnav-btn{font-size:10px}
 }
 @media (min-width:400px) and (max-width:559px){
