@@ -37,10 +37,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages (compileSdk 35)
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+        # ubuntu-latest runners ship the Android SDK at $ANDROID_HOME.
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --version
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Install JS dependencies
         run: npm ci

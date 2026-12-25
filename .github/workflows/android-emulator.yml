@@ -24,10 +24,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages (API 35 build + API 29 emulator image)
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64"
+        # ubuntu-latest runners ship the Android SDK at $ANDROID_HOME.
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --version
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64"
 
       - name: Enable KVM for the emulator
         run: |
