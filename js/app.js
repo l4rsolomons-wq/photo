@@ -20,10 +20,30 @@
     try {
       var small = window.matchMedia('(max-width: 760px)').matches;
       var coarse = window.matchMedia('(pointer: coarse)').matches;
+      // Low-memory phones (e.g. 4 GB RAM): smaller previews keep sliders fluid
+      // and leave headroom for the full-size buffers export needs.
+      if (coarse && navigator.deviceMemory && navigator.deviceMemory <= 4) return 950;
       if (small || (coarse && window.innerWidth < 1024)) return 1100;
       if (navigator.deviceMemory && navigator.deviceMemory <= 4) return 1280;
     } catch (e) { /* older engines: fall through */ }
     return PREVIEW_MAX;
+  }
+  /* Phones reporting ≤4 GB RAM get a capped working copy for very large
+     photos, so a 24 MP+ image cannot exhaust memory while editing. */
+  function lowMemDevice() {
+    try {
+      return !!(window.matchMedia('(pointer: coarse)').matches &&
+        navigator.deviceMemory && navigator.deviceMemory <= 4);
+    } catch (e) { return false; }
+  }
+  function workingSize(w, h) {
+    if (!lowMemDevice()) return [w, h];
+    var k = Math.min(1, 4000 / Math.max(w, h));
+    if (k < 1) {
+      toast('Very large photo: working copy limited to 4000 px to protect memory on this device. Export uses the same size.');
+      return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
+    }
+    return [w, h];
   }
   var LS_KEY = 'prism.customPresets.v1';
   var C = window.PhotoCurves;
@@ -2134,7 +2154,8 @@
         catch (e) { try { bmp = await createImageBitmap(file); } catch (e2) { bmp = null; } }
       }
       if (bmp) {
-        srcCanvas = canvasFromBitmapSource(bmp, bmp.width, bmp.height);
+        var bsz = workingSize(bmp.width, bmp.height);
+        srcCanvas = canvasFromBitmapSource(bmp, bsz[0], bsz[1]);
         if (bmp.close) bmp.close(); // closing zeroes bmp.width/height
         hideBusy();
         finalizeLoad({ name: file.name, size: file.size, w: srcCanvas.width, h: srcCanvas.height, id: Date.now(), isSample: false });
@@ -2142,7 +2163,8 @@
         var url = URL.createObjectURL(file);
         var img = new Image();
         img.onload = function () {
-          srcCanvas = canvasFromBitmapSource(img, img.naturalWidth, img.naturalHeight);
+          var isz = workingSize(img.naturalWidth, img.naturalHeight);
+          srcCanvas = canvasFromBitmapSource(img, isz[0], isz[1]);
           URL.revokeObjectURL(url);
           hideBusy();
           finalizeLoad({ name: file.name, size: file.size, w: img.naturalWidth, h: img.naturalHeight, id: Date.now(), isSample: false });
@@ -2569,7 +2591,10 @@
   }
   wireModal('exportModal', ['btnExportClose', 'btnExportCancel']);
   wireModal('helpModal', ['btnHelpClose', 'btnHelpOk']);
+  wireModal('installModal', ['btnInstallClose', 'btnInstallOk']);
   $('btnHelp').addEventListener('click', function () { $('helpModal').hidden = false; });
+  var btnInstall = $('btnInstall');
+  if (btnInstall) btnInstall.addEventListener('click', function () { $('installModal').hidden = false; });
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
   $('presetSearch').addEventListener('input', renderPresetGrid);
@@ -2583,6 +2608,7 @@
     if (e.key === 'Escape') {
       if (!$('exportModal').hidden) { $('exportModal').hidden = true; return; }
       if (!$('helpModal').hidden) { $('helpModal').hidden = true; return; }
+      if ($('installModal') && !$('installModal').hidden) { $('installModal').hidden = true; return; }
       if (document.body.classList.contains('fs-preview')) { setFullscreen(false); return; }
       if (state.cropMode) { exitCropMode(true); return; }
       if (creativeUI && creativeUI.key(e)) return;
@@ -2776,6 +2802,30 @@
   }
 
   /* ---------------- service worker (safe, session-preserving updates) ---------------- */
+  /* PWA install: capture the prompt so the Install dialog can offer a
+     one-tap "Install on this phone" when the browser supports it. */
+  var deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    var b = $('btnPwaInstall'), h = $('pwaInstallHint');
+    if (b) b.disabled = false;
+    if (h) h.textContent = 'Tap to add Prism to your home screen.';
+  });
+  window.addEventListener('appinstalled', function () {
+    deferredInstall = null;
+    var b = $('btnPwaInstall'), h = $('pwaInstallHint');
+    if (b) { b.disabled = true; b.textContent = 'Installed \u2713'; }
+    if (h) h.textContent = 'Prism is installed on this device.';
+  });
+  var btnPwa = $('btnPwaInstall');
+  if (btnPwa) btnPwa.addEventListener('click', function () {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    var clear = function () { deferredInstall = null; btnPwa.disabled = true; };
+    if (deferredInstall.userChoice) deferredInstall.userChoice.then(clear, clear);
+    else clear();
+  });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     var userRequestedReload = false;
     navigator.serviceWorker.register('sw.js').then(function (reg) {

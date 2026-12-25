@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.l4rsolomons.prism",
+  "appName": "Prism Photo Editor",
+  "webDir": "www",
+  "backgroundColor": "#17181c",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

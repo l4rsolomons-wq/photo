@@ -1,13 +1,20 @@
 {
   "name": "prism-photo-editor",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Prism \u2014 a fully offline, non-AI photo editor with 163 professional presets. Static site: deploy index.html anywhere (e.g. GitHub Pages).",
   "scripts": {
     "test": "node tests/engine.test.js && node tests/studio.test.js && node tests/retouch.test.js && node tests/creative.test.js && node tests/curves.test.js && node tests/dodgeburn.test.js && node tests/skin.test.js && node tests/hsl.test.js && node tests/consistency.test.js && node tests/accurate.test.js && node tests/portrait.test.js && node tests/lighting.test.js && node tests/fabric.test.js && node tests/atmosphere.test.js && node tests/contour.test.js",
-    "test:dom": "node tests/dom-smoke.mjs"
+    "test:dom": "node tests/dom-smoke.mjs",
+    "android:prepare": "node scripts/prepare-www.mjs",
+    "android:sync": "node scripts/prepare-www.mjs && cap sync android"
   },
   "devDependencies": {
+    "@capacitor/cli": "7.6.11",
     "jsdom": "^25.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11"
   }
 }

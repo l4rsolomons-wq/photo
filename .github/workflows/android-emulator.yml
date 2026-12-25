@@ -1,0 +1,77 @@
+name: Android 10 emulator test
+
+# Boots an Android 10 (API 29) emulator, installs a debug build of the app,
+# launches it, and captures a screenshot + UI dump as workflow artifacts.
+# This is an emulator (x86_64); it does not replace testing on a physical
+# Huawei P Smart 2021 (see README_ANDROID.md).
+on:
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages (API 35 build + API 29 emulator image)
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64"
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --action=change || true
+
+      - name: Install JS dependencies and sync Capacitor
+        run: |
+          npm ci
+          npm run android:sync
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug
+
+      - name: Boot Android 10 emulator, install and launch Prism
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n io.github.l4rsolomons.prism/.MainActivity
+            sleep 10
+            adb shell pidof io.github.l4rsolomons.prism
+            adb shell screencap -p /sdcard/prism-launch.png
+            adb pull /sdcard/prism-launch.png prism-emulator-launch.png
+            adb shell uiautomator dump /sdcard/window-dump.xml || true
+            adb pull /sdcard/window-dump.xml window-dump.xml || true
+            adb shell dumpsys window windows | grep -i prism | head -5 || true
+
+      - name: Collect logcat slice
+        if: always()
+        run: adb logcat -d > logcat.txt 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android10-emulator-evidence
+          path: |
+            prism-emulator-launch.png
+            window-dump.xml
+            logcat.txt
+          if-no-files-found: ignore

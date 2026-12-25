@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Android app (v2.4)** | Installable APK (Capacitor) plus the installable PWA: offline, no Google Play Services, no permissions requested. Built for Android 10 / EMUI 10.1 phones with 4 GB RAM. See *Android app* below and `README_ANDROID.md`. |
 | **Fabric & Veil Studio (v2.3)** | Texture enhancement, satin/silk sheen, velvet depth, lace & embroidery, fold depth and a Veil Studio (soft veil, bridal glow, veil detail) with ten adjustable presets and painted/subject/background scoping. See *Fabric, Atmosphere and Body Contouring* below. |
 | **Atmosphere Studio (v2.3)** | Mask-selective soft focus, film halation, bloom and a movable-centre vignette with ten adjustable presets. Real image processing on blurred highlight planes — not colour overlays. See below. |
 | **Body Contouring Studio (v2.3)** | Brush-based localized reshaping (push / pull / expand / contract / restore) with smooth falloff, edge protection and optional subject-only restriction. You choose every area — no automatic body detection. See below. |
@@ -350,6 +351,21 @@ anything else — by not brushing there, or by painting them back with Restore.
 Contour strokes are photo-specific geometry, so (like crop) they are *not*
 stored in saved looks; fabric and atmosphere parameter recipes are. Large
 warps can still stretch texture if pushed hard — use several gentle strokes.
+
+## Android app (v2.4)
+
+Tap **Install** in the top bar for the install dialog: a one-tap
+**Install on this phone** PWA button when the browser supports it, and a
+**Download Android APK** button pointing at the signed release APK on
+GitHub Releases (with version, size, compatibility and Huawei/EMUI
+install steps). The APK is the same editor packaged with Capacitor: full
+editor offline, no Google Play Services, no account, no uploads, and no
+permissions requested. On 4 GB RAM phones previews and very-large-photo
+working copies are capped automatically with a warning, so big photos do
+not exhaust memory. The Android project lives in `android/`, builds are
+reproducible via `.github/workflows/android.yml`, and
+`README_ANDROID.md` covers installation, updating, signing and building
+from source.
 
 ## Screen sizes
 
