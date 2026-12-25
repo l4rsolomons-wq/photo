@@ -26,22 +26,27 @@ jobs:
 
 
       - name: Install Android SDK packages (API 35 build + API 29 emulator image)
-        # ubuntu-latest runners ship the Android SDK at $ANDROID_HOME.
         run: |
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          if [ ! -d "$SDK/cmdline-tools" ] && [ -d /opt/android-sdk ]; then SDK=/opt/android-sdk; fi
-          echo "Using Android SDK at $SDK"
-          ls "$SDK" || true
-          SDKM="$(find "$SDK" -name sdkmanager -type f 2>/dev/null | head -1)"
-          echo "sdkmanager: $SDKM"
-          BIN_DIR="$(dirname "$SDKM")"
-          echo "$BIN_DIR" >> "$GITHUB_PATH"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          # Self-contained SDK install (see android.yml): fresh cmdline-tools
+          # under $HOME/android-sdk, deterministic across runner images.
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools/latest"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "::notice::Downloading Android cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip || { echo "::error::cmdline-tools download failed"; exit 1; }
+            rm -rf /tmp/cmdtools-unzip
+            mkdir -p /tmp/cmdtools-unzip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools-unzip || { echo "::error::cmdline-tools unzip failed"; exit 1; }
+            cp -r /tmp/cmdtools-unzip/cmdline-tools/. "$SDK/cmdline-tools/latest/"
+          fi
           export ANDROID_HOME="$SDK"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          "$SDKM" --version
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKM" --version || { echo "::error::sdkmanager not runnable; SDK tree:"; find "$SDK" -maxdepth 4 | head -60; exit 1; }
           yes | "$SDKM" --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64"
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "platform-tools" "system-images;android-29;google_apis;x86_64" || { echo "::error::sdkmanager package install failed"; exit 1; }
 
       - name: Enable KVM for the emulator
         run: |
