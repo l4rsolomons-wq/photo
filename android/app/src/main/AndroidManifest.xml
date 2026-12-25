@@ -35,9 +35,10 @@
         </provider>
     </application>
 
-    <!-- Permissions: none. The editor is fully offline — every asset is
-         packaged in the APK and photos never leave the device. Libraries
-         may try to merge permissions in (e.g. INTERNET from the Capacitor
-         library); tools:node="remove" strips them from the final APK,
-         and CI fails the build if any permission survives. -->
+    <!-- Permissions: none requested from the user. The editor is fully
+         offline — every asset is packaged in the APK and photos never
+         leave the device. CI fails the build if the final merged APK
+         requests any permission (other than AndroidX's self-defined
+         DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION guard, which is not a
+         user permission and grants no capability). -->
 </manifest>

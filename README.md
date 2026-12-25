@@ -480,8 +480,8 @@ Where things live, in plain language:
   live in the session until you export or save a look. Closing the tab
   discards unsaved edits; your original photo is untouched.
 - **Android APK** — same architecture: everything in the app's private
-  storage, fully offline, and the APK requests **no permissions at all**
-  (no INTERNET), so it cannot transmit anything even if it wanted to.
+  storage, fully offline, and the APK requests **no user permissions**
+  (no INTERNET; CI fails the build if the merged manifest requests any).
 
 Use **Privacy & local data** (in Help, or the Install dialog) to see what
 is stored on this device and to clear the app cache, delete saved looks,

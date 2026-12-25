@@ -121,7 +121,11 @@ jobs:
           "$BT/aapt" dump badging "$APK" | sed -n '1,4p'
           echo "Permissions requested:"
           "$BT/aapt" dump permissions "$APK" || true
-          PERM_LINES=$("$BT/aapt" dump permissions "$APK" | grep "uses-permission" || true)
+          # AndroidX auto-defines <applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+          # (a signature-level guard for dynamic broadcast receivers). It is not a
+          # user permission, grants no capability, and shows nowhere in Android's
+          # permission UI — allowlist exactly that one; anything else fails.
+          PERM_LINES=$("$BT/aapt" dump permissions "$APK" | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" || true)
           if [ -n "$PERM_LINES" ]; then
             echo "$PERM_LINES" | while IFS= read -r line; do echo "::error::merged permission: $line"; done
             echo "::error::Prism APK must request zero permissions (local-only privacy policy)."
