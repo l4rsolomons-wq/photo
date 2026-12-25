@@ -51,6 +51,9 @@
     retouch: RT.empty(),
     scene: window.PhotoScene.empty(),   // subject selection, background, silhouette
     lighting: window.PhotoLighting.defaults(),   // Lighting Studio
+    fabric: window.PhotoFabric.defaults(),       // Fabric & Veil Studio (v2.3)
+    atmosphere: window.PhotoAtmosphere.defaults(), // Atmosphere Studio (v2.3)
+    contour: window.PhotoContour.defaults(),     // Body Contouring Studio (v2.3)
     creative: { layers: [], collage: null },       // heal/clone strokes, selections, gradients, focus blur
     compareMode: 'off',        // off | split | side
     splitPos: 50,
@@ -74,7 +77,13 @@
   var hslUI = null;           // colour mixer in the Adjust panel (js/hsl-ui.js)
   var sceneUI = null;         // Background Studio + Silhouette Creator (js/scene-ui.js)
   var lightUI = null;         // Lighting Studio (js/lighting-ui.js)
+  var fabricUI = null;        // Fabric & Veil Studio (js/fabric-ui.js)
+  var atmoUI = null;          // Atmosphere Studio (js/atmosphere-ui.js)
+  var contourUI = null;       // Body Contouring Studio (js/contour-ui.js)
   var LS = window.PhotoLighting;
+  var FB = window.PhotoFabric;
+  var ATM = window.PhotoAtmosphere;
+  var CT = window.PhotoContour;
   var PSc = window.PhotoScene;
   var maskStore = [];         // the last few subject masks, by strokes
   var alphaStore = { key: null, data: null };
@@ -153,6 +162,9 @@
       retouch: RT.copy(state.retouch),
       scene: PSc.copy(state.scene),
       lighting: LS.copy(state.lighting),
+      fabric: FB.copy(state.fabric),
+      atmosphere: ATM.copy(state.atmosphere),
+      contour: CT.copy(state.contour),
       creative: copyCreative(state.creative)
     };
   }
@@ -205,8 +217,14 @@
     state.retouch = RT.copy(s.retouch);
     state.scene = PSc.copy(s.scene);
     state.lighting = LS.copy(s.lighting);
+    state.fabric = FB.copy(s.fabric);
+    state.atmosphere = ATM.copy(s.atmosphere);
+    state.contour = CT.copy(s.contour);
     state.creative = copyCreative(s.creative);
     if (retouchUI) retouchUI.cancelDrag();
+    if (fabricUI) fabricUI.cancelDrag();
+    if (atmoUI) atmoUI.cancelDrag();
+    if (contourUI) contourUI.cancelDrag();
     syncSource();
     if (state.cropMode) exitCropMode(false);
     else updateCropInfo();
@@ -285,7 +303,7 @@
     if (!state.image) return false;
     if (state.presetId !== 'none') return true;
     var k;
-    if (En.isActive(state.enhance) || state.resize || PSc.isActive(state.scene) || LS.active(state.lighting) || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
+    if (En.isActive(state.enhance) || state.resize || PSc.isActive(state.scene) || LS.active(state.lighting) || FB.active(state.fabric) || ATM.active(state.atmosphere) || CT.active(state.contour) || RT.isActive(state.retouch) || C.isActive(state.curves) || H.isActive(state.hsl)) return true;
     for (k in state.manual) { if (k !== 'glow' && state.manual[k]) return true; }
     for (k in state.fx) { if (state.fx[k]) return true; }
     var g = state.geometry;
@@ -479,6 +497,40 @@
   function shownLighting() {
     return LS.active(state.lighting) && !(lightUI && lightUI.before()) ? state.lighting : null;
   }
+  /* the Fabric & Veil / Atmosphere / Contouring settings to show: a brush
+     stroke still being painted is included; "Before" is a view only */
+  function shownFabric() {
+    if (fabricUI && fabricUI.before()) return null;
+    var live = fabricUI && fabricUI.liveStroke();
+    if (!live) return state.fabric;
+    var s2 = FB.copy(state.fabric);
+    s2.strokes = s2.strokes.concat([live]);
+    return s2;
+  }
+  function shownAtmosphere() {
+    if (atmoUI && atmoUI.before()) return null;
+    var live = atmoUI && atmoUI.liveStroke();
+    if (!live) return state.atmosphere;
+    var s2 = ATM.copy(state.atmosphere);
+    s2.strokes = s2.strokes.concat([live]);
+    return s2;
+  }
+  function shownContour() {
+    if (contourUI && contourUI.before()) return null;
+    var live = contourUI && contourUI.liveStroke();
+    if (!live) return state.contour;
+    var s2 = CT.copy(state.contour);
+    s2.strokes = s2.strokes.concat([live]);
+    return s2;
+  }
+  function subjectJobPart() {
+    return PSc.selected(state.scene) ? { mask: sceneMask(), edge: state.scene.edge } : null;
+  }
+  /* the scope mask of a studio at preview size (pipeline.js scopeAlpha) */
+  function alphaNow(settings) {
+    if (!lastFrame || !settings) return null;
+    return window.PhotoPipeline.scopeAlpha(settings, lastFrame.T, lastFrame.guide, subjectJobPart());
+  }
   /* the retouching to show: includes a brush stroke still being painted */
   function localEdits() {
     var live = retouchUI && retouchUI.liveStroke();
@@ -552,8 +604,17 @@
       var alpha = sceneAlpha();
       local = PSc.render(local, T, frame.guide, state.scene, sceneMask(), backdropPixels(), alpha && alpha.data);
     }
+    var contour = shownContour();
+    if (contour && CT.active(contour)) {
+      var cAlpha = contour.protectBg ? alphaNow({ scope: 'subject' }) : null;
+      local = CT.apply(local, contour, T, { alpha: cAlpha, guide: frame.guide });
+    }
     var lighting = shownLighting();
     if (lighting) local = LS.apply(local, lighting);
+    var fabric = shownFabric();
+    if (fabric && FB.active(fabric)) local = FB.apply(local, fabric, alphaNow(fabric));
+    var atmos = shownAtmosphere();
+    if (atmos && ATM.active(atmos)) local = ATM.apply(local, atmos, alphaNow(atmos));
     var composed = R.compose(local, frame.layout, frame.bg, state.resample);
     basePhoto = putCanvas(basePhoto, composed);
     if (frame.geo) {
@@ -610,6 +671,9 @@
     if (studio) studio.afterRender();
     if (creativeUI) creativeUI.draw();
     if (sceneUI) sceneUI.draw();
+    if (fabricUI) fabricUI.draw();
+    if (atmoUI) atmoUI.draw();
+    if (contourUI) contourUI.draw();
   }
   /* A chosen resize size is exact, so the frame then fits inside it. */
   function layoutFrame(pw, ph, frame) {
@@ -689,6 +753,12 @@
     state.scene = PSc.empty();
     state.lighting = LS.defaults();
     if (lightUI) lightUI.showAfter();
+    state.fabric = FB.defaults();
+    if (fabricUI) fabricUI.showAfter();
+    state.atmosphere = ATM.defaults();
+    if (atmoUI) atmoUI.showAfter();
+    state.contour = CT.defaults();
+    if (contourUI) contourUI.showAfter();
     state.creative = { layers: [], collage: collage };
     collageSig = null;
     healed = null; maskCache = {}; state.zoomFactor = null;
@@ -794,7 +864,11 @@
       [local.skin.tone, local.skin.texture, local.skin.blemish, local.skin.preserve, local.skin.strength, local.skin.protect],
       local.skin.strokes.map(function (s) { return s.id + ':' + s.pts.length; })]) + state.resample +
       (PSc.isActive(state.scene) ? JSON.stringify([PSc.maskKey(state.scene), state.scene.edge, state.scene.bg, state.scene.sil]) : '') +
-      (shownLighting() ? JSON.stringify(shownLighting()) : '');
+      (shownLighting() ? JSON.stringify(shownLighting()) : '') +
+      (shownFabric() && FB.active(shownFabric()) ? JSON.stringify(shownFabric()) : '') +
+      (shownAtmosphere() && ATM.active(shownAtmosphere()) ? JSON.stringify(shownAtmosphere()) : '') +
+      (shownContour() ? JSON.stringify([shownContour().strength, shownContour().edge, shownContour().protectBg,
+        shownContour().strokes.map(function (st) { return st.id + ':' + st.pts.length; })]) : '');
     accurate.pending(photoKey);
     if (photoKey === lastBaseKey) {
       // only text, stickers or the frame changed
@@ -877,7 +951,7 @@
     },
     /* the normal preview now on screen, or null while it is still changing */
     describe: function () {
-      if (!state.image || !basePhoto || !lastBaseKey || state.cropMode || (retouchUI && retouchUI.liveStroke())) return null;
+      if (!state.image || !basePhoto || !lastBaseKey || state.cropMode || (retouchUI && retouchUI.liveStroke()) || (fabricUI && fabricUI.liveStroke()) || (atmoUI && atmoUI.liveStroke()) || (contourUI && contourUI.liveStroke())) return null;
       var lay = outputLayout();
       return { key: lastBaseKey, outW: lay.outW, outH: lay.outH, srcW: srcCanvas.width, srcH: srcCanvas.height,
         target: { w: basePhoto.width, h: basePhoto.height } };
@@ -1001,7 +1075,10 @@
     var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
     return Math.sqrt(dx * dx + dy * dy);
   }
-  function toolOn() { return !!(retouchUI && retouchUI.tool()) || !!(sceneUI && sceneUI.tool()); }
+  function toolOn() {
+    return !!(retouchUI && retouchUI.tool()) || !!(sceneUI && sceneUI.tool()) ||
+      !!(fabricUI && fabricUI.tool()) || !!(atmoUI && atmoUI.tool()) || !!(contourUI && contourUI.tool());
+  }
   function pointerMid() {
     var pts = Array.from(stagePointers.values());
     return { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
@@ -1247,6 +1324,9 @@
     if (hslUI) hslUI.sync();
     if (sceneUI) sceneUI.sync();
     if (lightUI) lightUI.sync();
+    if (fabricUI) fabricUI.sync();
+    if (atmoUI) atmoUI.sync();
+    if (contourUI) contourUI.sync();
   }
 
   function buildAdjustmentPanels() {
@@ -1405,6 +1485,8 @@
       state.curves = C.normalize(c.curves);
       state.hsl = H.normalize(c.hsl);       // likewise before v1.9
       state.lighting = LS.normalize(c.lighting);   // and before v2.1
+      state.fabric = FB.normalize(c.fabric);       // and before v2.3
+      state.atmosphere = ATM.normalize(c.atmosphere);
       if (c.scene) {                        // keeps this photo's subject selection
         state.scene = PSc.copy({ strokes: state.scene.strokes, edge: state.scene.edge, bg: c.scene.bg, sil: c.scene.sil });
         if (!PSc.selected(state.scene)) toast('This look styles the background: select the subject in Backdrop to see it.');
@@ -1445,6 +1527,10 @@
     if (settings.curves) out = C.apply(out, C.normalize(settings.curves));
     if (settings.hsl) out = H.apply(out, H.normalize(settings.hsl));
     if (settings.lighting) out = LS.apply(out, LS.normalize(settings.lighting));
+    /* mask-scoped studios cannot be judged on a thumbnail without the
+       subject selection, so their thumbnails show the whole-photo scope */
+    if (settings.fabric && settings.fabric.scope === 'all') out = FB.apply(out, settings.fabric, null);
+    if (settings.atmosphere && settings.atmosphere.scope === 'all') out = ATM.apply(out, settings.atmosphere, null);
     var c = document.createElement('canvas');
     c.width = w; c.height = h;
     c.getContext('2d').putImageData(new ImageData(out.data, w, h), 0, 0);
@@ -1466,7 +1552,7 @@
       var c = findCustom(id.slice(7));
       if (!c) return null;
       return {
-        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves, hsl: c.hsl, lighting: c.lighting,
+        preset: PP.get(c.basePresetId), strength: c.strength, enhance: c.enhance, curves: c.curves, hsl: c.hsl, lighting: c.lighting, fabric: c.fabric, atmosphere: c.atmosphere,
         manual: Object.assign(E.defaultParams(), clone(c.manual || {})),
         fxOverrides: Object.assign(blankFx(), clone(c.fxOverrides || c.fx || {}))
       };
@@ -1824,6 +1910,8 @@
       curves: C.copy(state.curves),
       hsl: H.copy(state.hsl),
       lighting: LS.copy(state.lighting),
+      fabric: FB.forStorage(state.fabric),           // settings travel; painted masks belong to one photo
+      atmosphere: ATM.forStorage(state.atmosphere),
       createdAt: Date.now()
     };
     // background and silhouette styling travels with the look; the brush strokes
@@ -1864,6 +1952,12 @@
     if (sceneUI) sceneUI.reset();
     if (lightUI) lightUI.showAfter();
     state.lighting = LS.defaults();
+    state.fabric = FB.defaults();
+    if (fabricUI) fabricUI.showAfter();
+    state.atmosphere = ATM.defaults();
+    if (atmoUI) atmoUI.showAfter();
+    state.contour = CT.defaults();
+    if (contourUI) { contourUI.showAfter(); contourUI.reset(); }
     state.creative.layers = [];
     if (creativeUI) creativeUI.select(null);
     if (clearGeometry) {
@@ -1961,6 +2055,12 @@
     maskStore = []; alphaStore = { key: null, data: null }; backdrops = {};
     state.lighting = LS.defaults();
     if (lightUI) lightUI.showAfter();
+    state.fabric = FB.defaults();
+    if (fabricUI) fabricUI.showAfter();
+    state.atmosphere = ATM.defaults();
+    if (atmoUI) atmoUI.showAfter();
+    state.contour = CT.defaults();
+    if (contourUI) { contourUI.showAfter(); contourUI.reset(); }
     if (sceneUI) sceneUI.reset();
     state.creative = emptyCreative();
     photoDoc = null; collageSig = null; lastBaseKey = null; pendingBaseKey = null;
@@ -2202,6 +2302,9 @@
       preset: info.engine, strength: state.strength, fx: state.fx, manual: state.manual,
       curves: state.curves, hsl: mix, retouch: retouch, scene: sceneJob(),
       lighting: lighting && LS.active(lighting) ? lighting : null,
+      contour: CT.active(state.contour) ? { s: state.contour, subject: subjectJobPart() } : null,
+      fabric: FB.active(state.fabric) ? { s: state.fabric, subject: subjectJobPart() } : null,
+      atmosphere: ATM.active(state.atmosphere) ? { s: state.atmosphere, subject: subjectJobPart() } : null,
       source: { w: srcCanvas.width, h: srcCanvas.height }, geometry: state.geometry
     };
   }
@@ -2215,6 +2318,9 @@
     if (retouchUI) retouchUI.showAfter();      // size estimates read the preview
     if (hslUI) hslUI.showAfter();
     if (lightUI) lightUI.showAfter();
+    if (fabricUI) fabricUI.showAfter();
+    if (atmoUI) atmoUI.showAfter();
+    if (contourUI) contourUI.showAfter();
     $('exportName').value = exportBaseName() + '-edited';
     $('exportModal').hidden = false;
     updateExportDims(); // after unhiding, so the size estimate runs
@@ -2340,6 +2446,9 @@
     if (retouchUI) retouchUI.done();
     if (creativeUI) creativeUI.setActive(false);
     if (sceneUI) sceneUI.leave();
+    if (fabricUI) fabricUI.leave();
+    if (atmoUI) atmoUI.leave();
+    if (contourUI) contourUI.leave();
     $('leftPanel').classList.remove('open');
     $('inspector').classList.remove('open');
     document.body.classList.remove('sheet-tall');
@@ -2355,6 +2464,9 @@
     if (curvesUI) curvesUI.flush();
     if (hslUI) hslUI.showAfter();
     if (name !== 'lighting' && lightUI) lightUI.showAfter();
+    if (name !== 'fabric' && fabricUI) fabricUI.leave();
+    if (name !== 'atmosphere' && atmoUI) atmoUI.leave();
+    if (name !== 'contour' && contourUI) contourUI.leave();
     document.querySelectorAll('.rail-btn').forEach(function (b) {
       b.classList.toggle('active', b.dataset.panel === name);
     });
@@ -2369,6 +2481,9 @@
     }
     if (name === 'studio' && creativeUI) creativeUI.setActive(true);
     if (sceneName && sceneUI) sceneUI.enter(name);
+    if (name === 'fabric' && fabricUI) fabricUI.enter();
+    if (name === 'atmosphere' && atmoUI) atmoUI.enter();
+    if (name === 'contour' && contourUI) contourUI.enter();
     // choosing Crop starts cropping; choosing it again keeps the box in progress
     if (name === 'crop' && state.image && !state.cropMode) enterCropMode(false);
   }
@@ -2473,6 +2588,18 @@
       if (creativeUI && creativeUI.key(e)) return;
       if (sceneUI && sceneUI.tool()) {
         if (!sceneUI.cancelDrag()) sceneUI.done();
+        return;
+      }
+      if (fabricUI && fabricUI.tool()) {
+        if (!fabricUI.cancelDrag()) fabricUI.done();
+        return;
+      }
+      if (atmoUI && atmoUI.tool()) {
+        if (!atmoUI.cancelDrag()) atmoUI.done();
+        return;
+      }
+      if (contourUI && contourUI.tool()) {
+        if (!contourUI.cancelDrag()) contourUI.done();
         return;
       }
       if (toolOn()) {
@@ -2591,6 +2718,27 @@
     state: state, $: $, toast: toast, makeSliderRow: makeSliderRow,
     pushHistory: pushHistory, afterEdit: afterEdit, requestRender: requestRender
   });
+
+  /* ---------------- Fabric & Veil / Atmosphere / Body Contouring ---------------- */
+  function brushApp() {
+    return {
+      state: state, $: $, toast: toast, editCanvas: editCanvas,
+      makeSliderRow: makeSliderRow, snapshot: snapshot, pushHistory: pushHistory,
+      afterEdit: afterEdit, requestRender: requestRender,
+      frame: function () { return state.image && lastFrame; },
+      placement: function () { return placement; },
+      sourceSize: function () { return srcCanvas ? { w: srcCanvas.width, h: srcCanvas.height } : { w: 1, h: 1 }; },
+      alphaNow: alphaNow,
+      hasSubject: function () { return PSc.selected(state.scene); },
+      prepare: function () {
+        if (state.cropMode) exitCropMode(true);
+        if (state.compareMode !== 'off') setCompareMode('off');
+      }
+    };
+  }
+  if ($('panel-fabric') && window.PrismFabricUI) fabricUI = window.PrismFabricUI.init(brushApp());
+  if ($('panel-atmosphere') && window.PrismAtmosphereUI) atmoUI = window.PrismAtmosphereUI.init(brushApp());
+  if ($('panel-contour') && window.PrismContourUI) contourUI = window.PrismContourUI.init(brushApp());
 
   /* ---------------- init ---------------- */
   buildCatChips();

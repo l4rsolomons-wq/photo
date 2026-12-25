@@ -32,6 +32,9 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Fabric & Veil Studio (v2.3)** | Texture enhancement, satin/silk sheen, velvet depth, lace & embroidery, fold depth and a Veil Studio (soft veil, bridal glow, veil detail) with ten adjustable presets and painted/subject/background scoping. See *Fabric, Atmosphere and Body Contouring* below. |
+| **Atmosphere Studio (v2.3)** | Mask-selective soft focus, film halation, bloom and a movable-centre vignette with ten adjustable presets. Real image processing on blurred highlight planes — not colour overlays. See below. |
+| **Body Contouring Studio (v2.3)** | Brush-based localized reshaping (push / pull / expand / contract / restore) with smooth falloff, edge protection and optional subject-only restriction. You choose every area — no automatic body detection. See below. |
 | **Lighting Studio (v2.1)** | Highlight sheen, shadow depth and directional light with ten adjustable presets. See *Lighting Studio* below. |
 | **HSL Color Mixer (v1.9)** | Hue, saturation and luminance for eight colour ranges, under **Adjust → HSL Mixer**. See *HSL Color Mixer* below. |
 | **Skin Retouching (v1.8)** | Paint to even skin tone and soften blemishes while keeping texture (frequency separation). See *Skin Retouching* below. |
@@ -283,6 +286,71 @@ Before button and a reset for each section.
 does not know the 3D shape of a face, so it cannot cast or remove real shadows.
 Clipped highlights have no detail to bring back.
 
+## Fabric, Atmosphere and Body Contouring (v2.3)
+
+Three new studios join the side rail (and the mobile bottom bar). Each is an
+independent, non-destructive stage in the one existing pipeline — preview,
+Accurate Preview and export all run the same order:
+retouch → Scene → **Contour → Lighting → Fabric → Atmosphere** → frame/layers.
+Everything works offline with classical image processing; there is no AI and
+no automatic detection of bodies, garments or objects.
+
+### Fabric & Veil Studio
+
+Open **Fabric**. Ten presets at the top (Soft Bridal Veil, Classic Tulle, Silk
+Veil, Romantic Diffusion, Elegant Satin, Velvet Luxury, Fine Lace, Embroidery
+Detail, Soft Fabric Depth, Editorial Textile) only set the sliders, which stay
+adjustable. Sections: **Texture** (intensity, fine detail, micro-contrast,
+softness, preservation, edge protection), **Sheen** (intensity, width,
+softness, direction, warmth, roll-off, texture preservation), **Velvet**
+(depth, softness, texture, colour richness), **Lace** (contrast, clarity,
+softness, brightness) and **Fold** (contrast, depth, highlight emphasis,
+softness) — plus the **Veil Studio** with Soft Veil (opacity, softness,
+diffusion, brightness, warmth, spread, preservation), Bridal Veil Glow
+(intensity, softness, brightness, warmth, highlight protection) and Veil
+Fabric Detail (detail clarity/contrast/softness).
+
+The effect can cover the whole photo, only the selected subject, only the
+background, or a mask you paint with the Add/Erase brushes (with invert).
+Work is done on a downscaled luminance grid with an edge-aware guided base,
+so weave and stitching are enhanced without sharpening noise everywhere.
+
+### Atmosphere Studio
+
+Open **Atmosphere**. Ten presets (Dreamy Portrait, Romantic Soft Focus, Film
+Halation, Warm Bloom, Cinematic Glow, Vintage Lens, Subtle Vignette, Dramatic
+Vignette, Editorial Atmosphere, Ethereal Light), all adjustable recipes.
+**Soft Focus** blurs a copy of the photo and blends it back mask-selectively
+(strength, radius, diffusion, detail preservation, highlight/shadow softness,
+opacity). **Halation** takes the bright areas above a threshold, blurs them
+widely and adds a warm-tinted glow — the red-orange fringing of film around
+bright edges, kept distinct from bloom by its threshold, spread and lower
+opacity. **Bloom** is the same idea with a neutral tint and a choice of
+screen / add / soft-light blending. **Vignette** darkens towards the edges
+with strength, radius, feathering, roundness, shape and a movable centre
+(x/y), plus inner brightening and outer darkness/tint. The whole studio can
+also be scoped to subject, background or a painted mask.
+
+### Body Contouring Studio
+
+Open **Contour**. Brush over the photo to move pixels locally: **Push**
+(drag direction), **Pull** (towards the start), **Expand** and **Contract**
+(radial, around the brush path), and **Restore** to paint the original back.
+Brush size, strength, softness and falloff shape the influence; the separate
+Strength and Edge protection sliders scale and protect strong edges, and
+**Protect background** keeps the warp inside the subject selection when one
+exists. Strokes are sampled into a smooth displacement field (capped per
+stroke) and resampled once per render, so transitions stay gradual with no
+hard seams. Undo stroke, Clear all, Reset and a Before button are built in,
+and every stroke is part of normal undo/redo history.
+
+**Honest limits.** There is no automatic body detection: you choose the area
+with the brush, and faces, hair and hands are protected the same way as
+anything else — by not brushing there, or by painting them back with Restore.
+Contour strokes are photo-specific geometry, so (like crop) they are *not*
+stored in saved looks; fabric and atmosphere parameter recipes are. Large
+warps can still stretch texture if pushed hard — use several gentle strokes.
+
 ## Screen sizes
 
 | Screen | Layout |
@@ -317,6 +385,12 @@ js/hsl.js           HSL colour mixer model (DOM-free)
 js/hsl-ui.js        HSL mixer controls in the Adjust panel
 js/lighting.js      Lighting Studio: highlight sheen, shadow depth, directional light (DOM-free)
 js/lighting-ui.js   Lighting Studio panel
+js/fabric.js        Fabric & Veil Studio engine: texture, sheen, velvet, lace, fold, veil (DOM-free)
+js/fabric-ui.js     Fabric & Veil panel with subject/background/painted scoping
+js/atmosphere.js    Atmosphere Studio engine: soft focus, halation, bloom, vignette (DOM-free)
+js/atmosphere-ui.js Atmosphere panel with per-effect switches and scoping
+js/contour.js       Body Contouring engine: smooth brush displacement fields (DOM-free)
+js/contour-ui.js    Contour brush panel (push/pull/expand/contract/restore)
 js/pipeline.js      Full-resolution pipeline shared by export and Accurate Preview
 js/accurate.js      Accurate Preview controller (and accurate-worker.js)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
@@ -384,6 +458,8 @@ exports stay pristine.
 ## Tests
 
 `tests/lighting.test.js` (part of `npm test`) covers the v2.1 Lighting Studio masks, controls, presets, bounds and non-destructiveness.
+
+`tests/fabric.test.js`, `tests/atmosphere.test.js` and `tests/contour.test.js` (part of `npm test`) cover the v2.3 studios: presets, parameter bounds, mask scoping, vignette/halation/bloom behaviour, displacement falloff, restore strokes and non-destructiveness.
 
 `tests/portrait.test.js` (part of `npm test`) covers the v2.0 collections, selection, backgrounds and silhouettes.
 
