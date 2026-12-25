@@ -121,8 +121,10 @@ jobs:
           "$BT/aapt" dump badging "$APK" | sed -n '1,4p'
           echo "Permissions requested:"
           "$BT/aapt" dump permissions "$APK" || true
-          if "$BT/aapt" dump permissions "$APK" | grep -q "uses-permission"; then
-            echo "::error::APK requests permissions; Prism must request none (local-only privacy policy)."
+          PERM_LINES=$("$BT/aapt" dump permissions "$APK" | grep "uses-permission" || true)
+          if [ -n "$PERM_LINES" ]; then
+            echo "$PERM_LINES" | while IFS= read -r line; do echo "::error::merged permission: $line"; done
+            echo "::error::Prism APK must request zero permissions (local-only privacy policy)."
             exit 1
           fi
           echo "OK: APK requests zero permissions." 
