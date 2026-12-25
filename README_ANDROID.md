@@ -5,8 +5,12 @@ Prism Photo Editor packaged as a standalone Android app with
 this repository, wrapped in a native shell: all processing happens locally
 on the phone, works fully offline, and uses **no Google Play Services, no
 accounts, no cloud uploads, no telemetry or analytics** — and the APK
-requests **no permissions at all** (not even INTERNET; every asset is
-packaged inside the APK).
+requests **no user permissions at all** (not even INTERNET; every asset is
+packaged inside the APK). The only permission-shaped entry in the final
+manifest is AndroidX's self-defined `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`
+guard, which is signature-level, grants no capability, and never appears
+in Android's permission UI; CI allowlists exactly that one and fails on
+anything else..
 
 ## Compatibility
 
