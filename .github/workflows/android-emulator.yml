@@ -85,7 +85,8 @@ jobs:
 
       - name: Collect logcat slice
         if: always()
-        run: adb logcat -d > logcat.txt 2>/dev/null || true
+        # timeout guard: adb can block forever once the emulator has exited
+        run: timeout 30 adb logcat -d > logcat.txt 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
