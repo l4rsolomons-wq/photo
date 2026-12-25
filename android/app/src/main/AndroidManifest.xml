@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
@@ -36,6 +36,8 @@
     </application>
 
     <!-- Permissions: none. The editor is fully offline — every asset is
-         packaged in the APK and photos never leave the device, so no
-         permission (not even INTERNET) is requested. -->
+         packaged in the APK and photos never leave the device. Libraries
+         may try to merge permissions in (e.g. INTERNET from the Capacitor
+         library); tools:node="remove" strips them from the final APK,
+         and CI fails the build if any permission survives. -->
 </manifest>
