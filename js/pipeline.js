@@ -21,6 +21,8 @@
     var local = RT.applyLocal(adjusted, job.retouch, T, E, null, { guide: content.data });
     // Background Studio / Silhouette Creator, when in use
     if (job.scene) local = global.PhotoScene.render(local, T, content.data, job.scene.settings, job.scene.mask, job.scene.backdrop);
+    // Lighting Studio: in place, the pipeline owns these pixels
+    if (job.lighting) local = global.PhotoLighting.apply(local, job.lighting, true);
     return R.compose(local, lay, job.bg, job.resample);
   }
 

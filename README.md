@@ -32,6 +32,7 @@ No build step, no dependencies, no backend. Vanilla HTML/CSS/JavaScript.
 
 | Area | Details |
 |---|---|
+| **Lighting Studio (v2.1)** | Highlight sheen, shadow depth and directional light with ten adjustable presets. See *Lighting Studio* below. |
 | **HSL Color Mixer (v1.9)** | Hue, saturation and luminance for eight colour ranges, under **Adjust → HSL Mixer**. See *HSL Color Mixer* below. |
 | **Skin Retouching (v1.8)** | Paint to even skin tone and soften blemishes while keeping texture (frequency separation). See *Skin Retouching* below. |
 | **Dodge & Burn (v1.7)** | Paint to lighten or darken shadows, midtones or highlights. See *Dodge and Burn* below. |
@@ -248,12 +249,46 @@ Limits:
 - A chosen background picture lasts for the session. Saved looks keep background and silhouette styling, but not brush strokes or pictures.
 - Not available for collages. Opening another photo clears the selection.
 
+## Lighting Studio (v2.1)
+
+Open **Lighting** in the side rail or bottom bar. Ten presets sit at the top;
+each one only sets the sliders below, so it stays fully adjustable.
+
+| Section | Controls |
+|---|---|
+| **Highlight Sheen** | Intensity, Threshold, Softness, Spread, Warmth, Tint, Roll-off, Protection |
+| **Shadow Depth** | Intensity, Depth, Threshold, Softness, Warm / cool, Tint, Fall-off, Black point |
+| **Directional Light** | Intensity, Direction (0 top, 90 right), Across, Down, Spread, Fall-off, Softness |
+
+Presets: Soft Studio Light, Beauty Glow, Cinematic Sculpt, Golden Sheen, Cool
+Editorial, Dramatic Portrait, Natural Dimension, High-Key Polish, Low-Key Depth,
+Subtle Contour. There is also an overall Strength slider, an on/off switch, a
+Before button and a reset for each section.
+
+**How it works** (`js/lighting.js`, classical image processing only):
+
+- Only luminance is shaped. Brightening moves a colour towards white and
+  darkening scales it, so hue is kept.
+- Tonal masks come from an edge-aware base (fast guided filter), so areas move
+  together while fine texture stays and outlines do not glow.
+- A soft shoulder keeps brightened pixels below pure white, and the black point
+  setting holds back darkening near black.
+- The smooth parts are computed on a grid of at most 512 px, so the preview and
+  a full-size export match closely.
+- It runs after the preset, adjustments, local retouching and any new
+  background or silhouette, and before text and layers. It follows crop and
+  rotation, undo/redo, saved looks, Accurate Preview and export.
+
+**Limits.** The directional light is a smooth gradient in the picture plane. It
+does not know the 3D shape of a face, so it cannot cast or remove real shadows.
+Clipped highlights have no detail to bring back.
+
 ## Screen sizes
 
 | Screen | Layout |
 |---|---|
 | Phones, portrait (320–599 px) | Photo, one row of zoom/compare buttons, panel sheet, two-row tool bar |
-| Tablets, portrait (600–1024 px) | Same stack with a one-row tool bar; sliders in two columns |
+| Tablets, portrait (600–1024 px) | Same stack with a two-row tool bar (one row from 860 px); sliders in two columns |
 | Landscape, 560–1024 px | Tool bar and panel on the left, photo on the right |
 | Desktop (1025 px and wider) | Unchanged three-column editor |
 
@@ -280,6 +315,8 @@ js/dodgeburn.js     Dodge & Burn strokes and tone curves (DOM-free)
 js/skin.js          Skin retouching: frequency separation and skin protection (DOM-free)
 js/hsl.js           HSL colour mixer model (DOM-free)
 js/hsl-ui.js        HSL mixer controls in the Adjust panel
+js/lighting.js      Lighting Studio: highlight sheen, shadow depth, directional light (DOM-free)
+js/lighting-ui.js   Lighting Studio panel
 js/pipeline.js      Full-resolution pipeline shared by export and Accurate Preview
 js/accurate.js      Accurate Preview controller (and accurate-worker.js)
 js/retouch.js       Heal, clone, masks, gradients, local adjustments, focus blur (DOM-free)
@@ -345,6 +382,8 @@ exports stay pristine.
 | `Esc` | Cancel crop / close dialog |
 
 ## Tests
+
+`tests/lighting.test.js` (part of `npm test`) covers the v2.1 Lighting Studio masks, controls, presets, bounds and non-destructiveness.
 
 `tests/portrait.test.js` (part of `npm test`) covers the v2.0 collections, selection, backgrounds and silhouettes.
 
