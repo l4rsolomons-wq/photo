@@ -87,7 +87,7 @@ the workflow prefers secrets when present (see `.github/workflows/android.yml`).
 
 ## Building from source
 
-Prerequisites: Node 22, JDK 17, Android SDK (platforms;android-35 and
+Prerequisites: Node 22, JDK 21 (Capacitor 7 compiles with Java 21), Android SDK (platforms;android-35 and
 build-tools;35.0.0), and the Android SDK pointed to by `ANDROID_HOME`
 (or `android/local.properties` with `sdk.dir=...`).
 
