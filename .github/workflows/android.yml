@@ -1,0 +1,123 @@
+name: Android APK
+
+# Builds a signed release APK with Capacitor and (optionally) publishes it
+# as a GitHub Release asset. Trigger manually (Actions -> Android APK ->
+# Run workflow) or by pushing a tag like prism-android-v1.0.0.
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish/update the GitHub Release asset'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'GitHub Release tag'
+        default: 'prism-android-v1.0.0'
+  push:
+    tags:
+      - 'prism-android-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages (compileSdk 35)
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Prepare web assets and sync Capacitor
+        run: npm run android:sync
+
+      - name: Configure release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS_SECRET: ${{ secrets.ANDROID_KEY_ALIAS }}
+          STORE_PW_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PW_SECRET: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "Using signing keystore from repository secrets."
+            printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/prism-release.keystore"
+            {
+              echo "storeFile=$RUNNER_TEMP/prism-release.keystore"
+              echo "storePassword=$STORE_PW_SECRET"
+              echo "keyAlias=${KEY_ALIAS_SECRET:-prism}"
+              echo "keyPassword=$KEY_PW_SECRET"
+            } > android/keystore.properties
+          elif [ -f android/keystore.properties ]; then
+            echo "Using committed android/keystore.properties (see README_ANDROID.md)."
+          else
+            echo "::warning::No signing keystore found - generating a throwaway CI key (signature will differ per build)."
+            keytool -genkeypair -keystore "$RUNNER_TEMP/ci.keystore" -alias ci -keyalg RSA -keysize 2048 \
+              -validity 3650 -storepass ci-debug-pass -keypass ci-debug-pass \
+              -dname "CN=Prism CI (throwaway)" >/dev/null 2>&1
+            {
+              echo "storeFile=$RUNNER_TEMP/ci.keystore"
+              echo "storePassword=ci-debug-pass"
+              echo "keyAlias=ci"
+              echo "keyPassword=ci-debug-pass"
+            } > android/keystore.properties
+          fi
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verify APK (signature, badging, permissions)
+        run: |
+          APK=$(find android/app/build/outputs/apk/release -name '*.apk' | head -1)
+          echo "Built: $APK"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt" dump badging "$APK" | sed -n '1,4p'
+          echo "Permissions requested:"
+          "$BT/aapt" dump permissions "$APK" || true
+          cp "$APK" prism-photo-editor-2.4.0.apk
+          SIZE=$(stat -c %s prism-photo-editor-2.4.0.apk)
+          echo "prism-photo-editor-2.4.0.apk — $SIZE bytes" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum prism-photo-editor-2.4.0.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-photo-editor-2.4.0
+          path: prism-photo-editor-2.4.0.apk
+
+      - name: Publish GitHub Release asset
+        if: github.event_name == 'push' || inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TAG="$GITHUB_REF_NAME"; else TAG="$INPUT_TAG"; fi
+          NOTES="Prism Photo Editor 2.4.0 for Android (standalone app, works offline, no Google Play Services needed).
+
+          Install: download prism-photo-editor-2.4.0.apk, open it, allow installation from your browser/Files app if asked, then tap Install. See the Install Prism section on the website for Huawei/EMUI steps.
+
+          Compatibility: Android 6.0+ (minSdk 23), optimized for Android 10 / EMUI 10.1 devices with 4 GB RAM such as the Huawei P Smart 2021. Package: io.github.l4rsolomons.prism."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Updating asset on existing release $TAG"
+            gh release upload "$TAG" prism-photo-editor-2.4.0.apk --clobber
+          else
+            gh release create "$TAG" prism-photo-editor-2.4.0.apk \
+              --title "Prism Photo Editor 2.4.0 (Android APK)" --notes "$NOTES"
+          fi
