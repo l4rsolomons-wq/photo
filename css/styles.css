@@ -527,7 +527,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 .size-report .mini-btn{margin-left:6px}
 #exportModal .modal{max-height:calc(100dvh - 24px);overflow-y:auto}
 
-.sheet-only,.sheet-tools,.view-extra,.sheet-handle{display:none}
+.sheet-only,.sheet-tools,.view-extra,.sheet-handle,.sheet-subtabs{display:none}
 
 /* ---------- v2.0 Background Studio + Silhouette Creator ---------- */
 #sceneOverlay,#fabricOverlay,#atmoOverlay,#contourOverlay{position:absolute;z-index:8;touch-action:none;cursor:default}
@@ -575,7 +575,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
    panel and photo side by side.
    ================================================================ */
 @media (max-width:1024px){
-  :root{--toolbar-h:52px;--sheet-h:clamp(176px,36dvh,360px)}
+  :root{--toolbar-h:52px;--sheet-h:clamp(168px,30dvh,300px)}
   body{
     display:flex;flex-direction:column;height:100dvh;touch-action:manipulation;
     padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
@@ -594,32 +594,43 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   #workspace{order:1;flex:1 1 0;min-height:0}
   #leftPanel,#inspector{
     order:2;display:none;flex:0 0 var(--sheet-h);width:auto;min-height:0;position:static;transition:flex-basis .18s ease;
+    max-height:min(46dvh,calc(100dvh - 300px));
     overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
     border:none;border-top:1px solid var(--border);box-shadow:none;transform:none;background:var(--panel);
   }
   #leftPanel.open,#inspector.open{display:block}
-  body.sheet-tall{--sheet-h:min(58dvh,calc(100dvh - 320px))}
+  body.sheet-tall{--sheet-h:min(42dvh,calc(100dvh - 336px))}
   body.sheet-collapsed{--sheet-h:44px}
-  body.sheet-collapsed #leftPanel .panel-view,body.sheet-collapsed .panel-head,body.sheet-collapsed #inspector .insp-section{display:none !important}
-  body.sheet-collapsed .sheet-tools{top:0}
+  body.sheet-collapsed #leftPanel .panel-view,body.sheet-collapsed .panel-head,body.sheet-collapsed #inspector .insp-section,body.sheet-collapsed .sheet-subtabs{display:none !important}
+  body.sheet-collapsed #leftPanel .sheet-tools,body.sheet-collapsed #inspector .sheet-tools{top:0}
   body.sheet-dragging *{transition:none !important}
   .sheet-handle{display:flex;width:100%;height:32px;flex:none;align-items:center;justify-content:center;background:var(--panel);border:none;touch-action:none;cursor:grab;position:sticky;top:0;z-index:7;padding:0}
   .sheet-handle .sheet-pill{width:46px;height:5px;border-radius:3px;background:var(--text-faint);pointer-events:none}
   .sheet-handle:active{cursor:grabbing}
   .sheet-handle:active .sheet-pill{background:var(--accent)}
+  /* grouped-tool sub-navigation: one sticky chip row inside the sheet */
+  .sheet-subtabs{display:flex;align-items:center;gap:6px;position:sticky;top:32px;z-index:6;background:var(--panel);padding:3px 8px}
+  .sheet-subtabs[hidden]{display:none}
+  .subtab-row{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+  .subtab-row::-webkit-scrollbar{display:none}
+  .subtab-chip{flex:none;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);color:var(--text-dim);font-size:12.5px;font-weight:700;white-space:nowrap}
+  .subtab-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .subtab-tune{flex:none;height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text-dim);font-size:12.5px;font-weight:700}
+  .subtab-tune.active{background:#24314a;color:var(--accent);border-color:var(--accent)}
 
   /* sheet header: sticky title with expand / close */
-  .sheet-tools{display:flex;justify-content:flex-end;position:sticky;top:32px;height:0;z-index:6;padding-right:4px}
+  .sheet-tools{display:flex;justify-content:flex-end;position:sticky;top:78px;height:0;z-index:6;padding-right:4px}
+  #inspector .sheet-tools{top:32px}
   .sheet-tools button{width:40px;height:44px;flex:none;border-radius:10px;color:var(--text-dim);font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center}
   .sheet-tools button:active{background:var(--panel3);color:var(--text)}
   .sheet-tools svg{width:20px;height:20px}
   body.sheet-tall .sheet-expand svg{transform:rotate(180deg)}
   .panel-view{padding:0 14px 16px}
   .panel-head,.panel-head.sheet-only{
-    display:flex;position:sticky;top:32px;z-index:5;background:var(--panel);min-height:44px;
+    display:flex;position:sticky;top:78px;z-index:5;background:var(--panel);min-height:44px;
     margin:0 -14px 4px;padding:0 84px 0 14px;gap:6px;
   }
-  #inspector .panel-head{margin:0}
+  #inspector .panel-head{margin:0;top:32px}
   .panel-head h2{white-space:nowrap;font-size:15px;flex:0 0 auto}
   .panel-head .panel-count{font-size:11px;min-width:0;overflow:hidden}
   .panel-head .ghost-btn,.panel-head button{white-space:nowrap;flex:none}
@@ -655,7 +666,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   .rt-tools .rt-tool{padding-left:1px;padding-right:1px;font-size:11px;letter-spacing:-.01em}
   .rt-tools .rt-tool,.rt-actions .ghost-btn{min-height:44px}
   .rt-group summary{min-height:44px;display:flex;align-items:center}
-  .rt-actions{top:76px}
+  .rt-actions{top:122px}
   #toolChip{top:4px;left:4px;font-size:10px;padding:2px 8px}
   /* small sheets: controls first, explanations last */
   #panel-retouch.active{display:flex;flex-direction:column}
@@ -690,14 +701,15 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 
   /* bottom bar: every tool visible, two rows on phones */
   #mobileNav{
-    display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;flex:none;z-index:65;
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;flex:none;z-index:65;
     background:var(--panel);border-top:1px solid var(--border);
     padding:3px 4px calc(3px + env(safe-area-inset-bottom));
   }
   .mnav-btn{
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;
-    min-height:46px;border-radius:10px;color:var(--text-dim);font-size:11px;font-weight:700;
+    min-height:50px;border-radius:10px;color:var(--text-dim);font-size:10px;font-weight:700;
   }
+  .mnav-btn span{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap}
   .mnav-btn svg{width:20px;height:20px}
   .mnav-btn.active{color:var(--accent);background:#24314a}
 
@@ -733,7 +745,7 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
   .aspect-btn{font-size:11px;padding:6px 0;justify-content:center}
 }
 @media (min-width:600px) and (max-width:1024px) and (max-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(8,minmax(0,1fr))}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
   .profile-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   #adjustGroups .adj-group-body,#enhanceSliders,#fxSliders{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;align-content:start}
   #adjustGroups .adj-group-body.collapsed{display:none}
@@ -749,17 +761,17 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 }
 
 @media (min-width:860px) and (max-width:1024px) and (max-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(18,minmax(0,1fr))}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
   .mnav-btn{font-size:10px}
 }
 @media (min-width:400px) and (max-width:559px){
-  #mobileNav{grid-template-columns:repeat(8,minmax(40px,auto))}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
   .mnav-btn{font-size:10px}
 }
 @media (max-width:399px){
   #mobileNav{gap:2px 0;padding-left:1px;padding-right:1px}
   .mnav-btn{font-size:9px}
-  #mobileNav{grid-template-columns:repeat(8,minmax(36px,auto))}   /* room for the long labels */
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}   /* room for the long labels */
   .mnav-btn span{letter-spacing:-.03em}
 }
 @media (max-width:359px){
@@ -768,21 +780,25 @@ body.fs-preview #stageScroll{background:#000;padding:6px}
 }
 /* portrait phones: two-row bottom nav so the photo keeps more room */
 @media (max-width:859px) and (max-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(9,minmax(0,1fr))}
-  .mnav-btn{min-height:42px;font-size:9px}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .mnav-btn{min-height:50px;font-size:9px}
   .mnav-btn span{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 }
 /* landscape phones: one-row nav, shorter sheet */
 @media (max-width:1024px) and (min-aspect-ratio:13/10){
-  #mobileNav{grid-template-columns:repeat(18,minmax(0,1fr))}
-  .mnav-btn{font-size:9px;min-height:42px}
+  #mobileNav{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .mnav-btn{font-size:9px;min-height:50px}
   .mnav-btn span{overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  :root{--sheet-h:clamp(140px,46dvh,300px)}
+  :root{--sheet-h:clamp(126px,38dvh,220px)}
 }
 /* landscape phones/tablets use the side-panel layout further below
    (nav rail + side sheet); only the drag handle is suppressed there */
 @media (min-width:560px) and (max-width:1024px) and (min-aspect-ratio:13/10){
   .sheet-handle{display:none}
+  .sheet-subtabs{top:0}
+  #leftPanel .panel-head{top:46px}
+  #leftPanel .sheet-tools{top:46px}
+  #leftPanel,#inspector{max-height:none}
 }
 
 /* narrow phones: all eight toolbar buttons stay on screen */

@@ -222,7 +222,15 @@ await sleep(400);
 {
   const $id = id => document.getElementById(id);
   const rail = n => document.querySelector('.rail-btn[data-panel="' + n + '"]').click();
-  const mnav = n => document.querySelector('.mnav-btn[data-panel="' + n + '"]').click();
+  const GROUPS = { presets: 'looks', filters: 'looks', mypresets: 'looks', adjustments: 'adjust', enhance: 'adjust', lighting: 'adjust', effects: 'effects', atmosphere: 'effects', fabric: 'effects', retouch: 'portrait', contour: 'portrait', backdrop: 'portrait', silhouette: 'portrait', studio: 'create', crop: 'crop', resize: 'crop' };
+  const mnav = n => {
+    const panel = document.getElementById('panel-' + n);
+    const already = panel && panel.classList.contains('active') && document.getElementById('leftPanel').classList.contains('open');
+    document.querySelector('.mnav-btn[data-group="' + GROUPS[n] + '"]').click();
+    if (already) return; // tapping the active tool again closes the sheet
+    const chip = document.querySelector('#subtabRow [data-subtab="' + n + '"]');
+    if (chip) chip.click();
+  };
   // every sign of crop mode must agree
   const on = () => !$id('cropOverlay').hidden && !$id('cropModeActions').hidden && $id('btnCropMode').classList.contains('toggle-on');
   const off = () => $id('cropOverlay').hidden && $id('cropModeActions').hidden && !$id('btnCropMode').classList.contains('toggle-on') &&
@@ -245,7 +253,7 @@ await sleep(400);
   }
   for (const [how, leave] of [
     ['header Export', () => $id('btnExport').click()],
-    ['Tune button', () => $id('btnMobileTune').click()],
+    ['Tune button', () => $id('btnSheetTune').click()],
     ['panel close button', () => document.querySelector('.sheet-close').click()],
     ['tapping Crop again (mobile)', () => mnav('crop')],
     ['Escape', () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]
@@ -478,7 +486,7 @@ check('export modal closed after export', document.getElementById('exportModal')
 check('toast mentions export', /Exported/.test(document.getElementById('toast').textContent), document.getElementById('toast').textContent);
 
 // --- v1.1: mobile nav, fullscreen, offline indicator, collapsible groups ---
-check('mobile nav built (18 buttons)', document.querySelectorAll('.mnav-btn').length === 18, 'n=' + document.querySelectorAll('.mnav-btn').length);
+check('mobile nav built (7 grouped buttons)', document.querySelectorAll('.mnav-btn').length === 7, 'n=' + document.querySelectorAll('.mnav-btn').length);
 check('net status element present', !!document.getElementById('netStatusText') && !!document.getElementById('netDot'));
 check('net status shows Online initially', document.getElementById('netStatusText').textContent.includes('Online'), document.getElementById('netStatusText').textContent);
 check('offline-ready chip exists', !!document.getElementById('offlineReady'));
@@ -495,7 +503,7 @@ try {
 } catch (e) { check('offline event flips indicator (definable navigator)', false, String(e)); }
 
 // mobile nav switches panels and marks itself active
-const mnavAdj = document.querySelector('.mnav-btn[data-panel="adjustments"]');
+const mnavAdj = document.querySelector('.mnav-btn[data-group="adjust"]');
 mnavAdj.click();
 await sleep(250);
 check('mobile nav activates adjustments panel', document.getElementById('panel-adjustments').classList.contains('active'));
@@ -759,7 +767,7 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   panel.classList.add('open');
   panel.querySelector('.sheet-close').click();
   check('close hides the sheet and resets height', !panel.classList.contains('open') && !body.classList.contains('sheet-tall'));
-  $('btnMobileTune').click();
+  $('btnSheetTune').click();
   check('tune sheet opens', insp.classList.contains('open') && !panel.classList.contains('open'));
   insp.querySelector('.sheet-close').click();
   check('tune sheet closes', !insp.classList.contains('open'));
@@ -1236,7 +1244,8 @@ search.dispatchEvent(new window.Event('input', { bubbles: true }));
   $('btnReset').click(); await sleep(300);
   const plain = pixels();
   check('v2.3: rail buttons exist', !!q('.rail-btn[data-panel="fabric"]') && !!q('.rail-btn[data-panel="atmosphere"]') && !!q('.rail-btn[data-panel="contour"]'));
-  check('v2.3: mobile buttons exist', !!q('.mnav-btn[data-panel="fabric"]') && !!q('.mnav-btn[data-panel="atmosphere"]') && !!q('.mnav-btn[data-panel="contour"]'));
+  document.querySelector('.mnav-btn[data-group="effects"]').click(); await sleep(150);
+  check('v2.3: mobile groups + sub-tabs exist', !!q('.mnav-btn[data-group="portrait"]') && !!q('#subtabRow [data-subtab="fabric"]') && !!q('#subtabRow [data-subtab="atmosphere"]'));
   q('.rail-btn[data-panel="fabric"]').click();
   check('fabric: panel opens, ten presets', $('panel-fabric').classList.contains('active') && document.querySelectorAll('[data-fabric-preset]').length === 10);
   q('[data-fabric-preset="elegant-satin"]').click(); await sleep(500);
