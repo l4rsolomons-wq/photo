@@ -34,7 +34,7 @@
       else if (small || (coarse && window.innerWidth < 1024)) base = 1100;
       else if (navigator.deviceMemory && navigator.deviceMemory <= 4) base = 1280;
     } catch (e) { /* older engines: fall through */ }
-    if (interacting && coarsePointer) base = Math.min(base, 680);
+    if (interacting && coarsePointer) base = Math.min(base, 600);
     return base;
   }
   document.addEventListener('pointerdown', function (e) {
@@ -2514,6 +2514,56 @@
     try { return window.matchMedia('(max-width: 1024px)').matches; }
     catch (e) { return window.innerWidth <= 1024; }
   }
+  /* ---------------- mobile grouped navigation ----------------
+     Seven top-level groups own the existing panels; the sheet shows a
+     sub-tab chip row for the active group. Nothing is removed: the
+     desktop rail still opens every panel directly, and every mobile
+     panel is reachable within two taps (group, then sub-tab). */
+  var MOBILE_GROUPS = {
+    looks:    [['presets', 'Presets'], ['filters', 'Filters'], ['mypresets', 'Mine']],
+    adjust:   [['adjustments', 'Adjustments'], ['enhance', 'Enhance'], ['lighting', 'Lighting']],
+    effects:  [['effects', 'Effects'], ['atmosphere', 'Atmosphere'], ['fabric', 'Fabric & Veil']],
+    portrait: [['retouch', 'Retouch'], ['contour', 'Contour'], ['backdrop', 'Backdrop'], ['silhouette', 'Silhouette']],
+    create:   [['studio', 'Create']],
+    crop:     [['crop', 'Crop'], ['resize', 'Resize']]
+  };
+  var groupOfPanel = {};
+  Object.keys(MOBILE_GROUPS).forEach(function (g) {
+    MOBILE_GROUPS[g].forEach(function (m) { groupOfPanel[m[0]] = g; });
+  });
+  var lastInGroup = {}, currentGroup = null, subtabsFor = null;
+  function syncMobileNav(activePanel) {
+    var g = activePanel ? groupOfPanel[activePanel] : null;
+    document.querySelectorAll('.mnav-btn[data-group]').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.group === g);
+    });
+  }
+  function renderSubtabs(panelName) {
+    var bar = $('sheetSubtabs');
+    if (!bar) return;
+    var g = groupOfPanel[panelName] || currentGroup;
+    if (!isCompact() || !g) { bar.hidden = true; return; }
+    bar.hidden = false;
+    if (subtabsFor !== g) {
+      subtabsFor = g;
+      var row = $('subtabRow');
+      row.innerHTML = '';
+      MOBILE_GROUPS[g].forEach(function (m) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'subtab-chip';
+        chip.dataset.subtab = m[0];
+        chip.setAttribute('role', 'tab');
+        chip.textContent = m[1];
+        row.appendChild(chip);
+      });
+    }
+    document.querySelectorAll('#subtabRow .subtab-chip').forEach(function (c) {
+      var on = c.dataset.subtab === panelName;
+      c.classList.toggle('active', on);
+      if (on) c.setAttribute('aria-selected', 'true'); else c.removeAttribute('aria-selected');
+    });
+  }
   function closeSheets() {
     leaveCrop();
     if (retouchUI) retouchUI.done();
@@ -2526,7 +2576,7 @@
     $('inspector').classList.remove('open');
     document.body.classList.remove('sheet-tall');
     syncMobileNav(null);
-    $('btnMobileTune').classList.remove('active');
+    $('btnSheetTune').classList.remove('active');
   }
   function switchPanel(name) {
     if (name !== 'retouch' && retouchUI) retouchUI.done();
@@ -2547,10 +2597,13 @@
       p.classList.toggle('active', p.id === 'panel-' + name);
     });
     syncMobileNav(name);
+    var grp = groupOfPanel[name];
+    if (grp) { currentGroup = grp; lastInGroup[grp] = name; }
+    renderSubtabs(name);
     if (isCompact()) {
       $('leftPanel').classList.add('open');
       $('inspector').classList.remove('open');
-      $('btnMobileTune').classList.remove('active');
+      $('btnSheetTune').classList.remove('active');
     }
     if (name === 'studio' && creativeUI) creativeUI.setActive(true);
     if (sceneName && sceneUI) sceneUI.enter(name);
@@ -2563,25 +2616,27 @@
   document.querySelectorAll('.rail-btn[data-panel]').forEach(function (b) {
     b.addEventListener('click', function () { switchPanel(b.dataset.panel); });
   });
-  /* mobile bottom navigation */
-  function syncMobileNav(activePanel) {
-    document.querySelectorAll('.mnav-btn[data-panel]').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.panel === activePanel);
-    });
-  }
-  document.querySelectorAll('.mnav-btn[data-panel]').forEach(function (b) {
+  /* mobile bottom navigation: grouped buttons + sub-tab chips */
+  $('subtabRow').addEventListener('click', function (e) {
+    var chip = e.target.closest ? e.target.closest('[data-subtab]') : null;
+    if (chip) switchPanel(chip.dataset.subtab);
+  });
+  document.querySelectorAll('.mnav-btn[data-group]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var name = b.dataset.panel;
+      var g = b.dataset.group;
       var left = $('leftPanel');
-      var wasOpen = left.classList.contains('open') && document.querySelector('.panel-view.active') &&
-        document.querySelector('.panel-view.active').id === 'panel-' + name;
-      switchPanel(name);
-      $('inspector').classList.remove('open');
-      if (wasOpen) closeSheets();
-      else syncMobileNav(name);
+      if (left.classList.contains('open') && currentGroup === g) {
+        if (document.body.classList.contains('sheet-collapsed')) {
+          document.body.classList.remove('sheet-collapsed');
+          document.body.style.removeProperty('--sheet-h');
+        } else closeSheets();
+        return;
+      }
+      currentGroup = g;
+      switchPanel(lastInGroup[g] || MOBILE_GROUPS[g][0][0]);
     });
   });
-  var tuneBtn = $('btnMobileTune');
+  var tuneBtn = $('btnSheetTune');
   tuneBtn.addEventListener('click', function () {
     var right = $('inspector');
     if (right.classList.contains('open')) { closeSheets(); return; }
@@ -2611,7 +2666,7 @@
       for (var i = 0; i < panels.length; i++) {
         if (panels[i] && panels[i].classList.contains('open')) return panels[i].getBoundingClientRect().height;
       }
-      return Math.round(Math.min(360, Math.max(176, window.innerHeight * 0.36)));
+      return Math.round(Math.min(300, Math.max(168, window.innerHeight * 0.30)));
     }
     sheetHandle.addEventListener('pointerdown', function (e) {
       e.preventDefault();
@@ -2629,7 +2684,7 @@
         document.body.classList.remove('sheet-collapsed', 'sheet-tall');
         document.querySelectorAll('.sheet-expand').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
       }
-      var maxH = Math.round(window.innerHeight * 0.62);
+      var maxH = Math.max(200, Math.min(Math.round(window.innerHeight * 0.46), window.innerHeight - 300));
       dragH = Math.min(maxH, Math.max(120, Math.round(dragStartH - dy)));
       document.body.style.setProperty('--sheet-h', dragH + 'px');
     });
