@@ -23,19 +23,57 @@
   var interacting = false;
   var coarsePointer = false;
   try { coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) {}
-  function previewMax() {
+  /* Adaptive drag resolution. The resting preview cap is a fixed heuristic
+     (a stable size matters: Accurate Preview derives its display size from
+     the resting preview, and toggle comparisons must be identical). While
+     dragging on a touch device, frames render at a smaller cap that a
+     governor adapts from measured drag-frame durations on this device:
+     slow frames step it down (floor 380px), fast frames restore it toward
+     600px. Export and Accurate Preview never use either cap. */
+  var dragCapVal = 600, dragEmaMs = 0, dragSamples = 0, renderEmaMs = 0, syncSlow = false, syncEmaMs = 0, syncSamples = 0;
+  function previewBaseCap() {
     var base = PREVIEW_MAX;
     try {
       var small = window.matchMedia('(max-width: 760px)').matches;
       var coarse = window.matchMedia('(pointer: coarse)').matches;
-      // Low-memory phones (e.g. 4 GB RAM): smaller previews keep sliders fluid
-      // and leave headroom for the full-size buffers export needs.
       if (coarse && navigator.deviceMemory && navigator.deviceMemory <= 4) base = 950;
       else if (small || (coarse && window.innerWidth < 1024)) base = 1100;
       else if (navigator.deviceMemory && navigator.deviceMemory <= 4) base = 1280;
     } catch (e) { /* older engines: fall through */ }
-    if (interacting && coarsePointer) base = Math.min(base, 600);
     return base;
+  }
+  function previewMax() {
+    var base = previewBaseCap();
+    if (interacting && coarsePointer) base = Math.min(base, dragCapVal);
+    return base;
+  }
+  function noteRenderMs(ms, wasSync) {
+    if (!(ms >= 0) || ms > 4000) return;
+    renderEmaMs = renderEmaMs ? renderEmaMs * 0.65 + ms * 0.35 : ms;
+    if (wasSync) {
+      // Latch to the worker only on sustained slowness: cold first frames
+      // (bilateral cache misses) are slow once, then steady-state frames
+      // may be cheap enough to keep on the main thread. Devices where
+      // steady frames genuinely block (>120ms EMA over 3+ renders) route
+      // to the worker so the UI thread never freezes.
+      syncEmaMs = syncEmaMs ? syncEmaMs * 0.65 + ms * 0.35 : ms;
+      syncSamples++;
+      if (syncSamples >= 3 && syncEmaMs > 120) syncSlow = true;
+    }
+    if (!interacting) return;
+    dragEmaMs = dragEmaMs ? dragEmaMs * 0.65 + ms * 0.35 : ms;
+    dragSamples++;
+  }
+  /* Re-size the drag cap only at the end of a drag. Changing it mid-drag
+     would change previewMax() between frames, busting the geometry,
+     enhance and bilateral caches on every tick — measured slower than
+     staying put. Between drags the caches rebuild once at the new size. */
+  function settleDragCap() {
+    if (dragSamples >= 2) {
+      if (dragEmaMs > 110 && dragCapVal > 380) dragCapVal = Math.max(380, Math.round(dragCapVal * 0.85 / 10) * 10);
+      else if (dragEmaMs < 35 && dragCapVal < 600) dragCapVal = Math.min(600, Math.round(dragCapVal * 1.12 / 10) * 10);
+    }
+    dragEmaMs = 0; dragSamples = 0;
   }
   document.addEventListener('pointerdown', function (e) {
     var t = e.target;
@@ -45,7 +83,7 @@
   }, true);
   ['pointerup', 'pointercancel'].forEach(function (ev) {
     document.addEventListener(ev, function () {
-      if (interacting) { interacting = false; requestRender(); }
+      if (interacting) { interacting = false; settleDragCap(); requestRender(); }
     }, true);
   });
   /* Phones reporting ≤4 GB RAM get a capped working copy for very large
@@ -143,7 +181,7 @@
   var thumbCache = {};
   var thumbSourceCanvas = null;   // 320px source for thumbnails
   var thumbBaseCanvas = null;     // 240px-wide base for thumb rendering
-  var thumbQueue = [], thumbDone = 0, thumbTotal = 0, thumbTimer = null;
+  var thumbQueue = [], thumbDone = 0, thumbTotal = 0, thumbTimer = null, thumbIdleId = null;
 
   var editCanvas = $('editCanvas');
   var origCanvas = $('originalCanvas');
@@ -408,6 +446,33 @@
     opts = opts || {};
     var rot = state.geometry.rotation;
     var rd = rotatedDims();
+    /* One-pass scaled build for previews: draw the source straight into the
+       capped output size. The general path below first rasterises at full
+       image size (two ~100 MB canvases at 24 MP) and only then downscales —
+       on a 4 GB phone that allocation churn alone freezes the UI. Full-size
+       paths (export / Accurate / resize) keep the original code verbatim. */
+    if (opts.maxDim) {
+      var src0 = opts.original ? srcCanvas : retouchedSource();
+      var crop0 = (!opts.ignoreCrop && state.geometry.crop) ? state.geometry.crop : null;
+      var cW0 = crop0 ? Math.max(1, Math.round(rd.w * crop0.w)) : rd.w;
+      var cH0 = crop0 ? Math.max(1, Math.round(rd.h * crop0.h)) : rd.h;
+      var m0 = Math.max(cW0, cH0);
+      if (m0 > opts.maxDim) {
+        var s0 = opts.maxDim / m0;
+        var out0 = document.createElement('canvas');
+        out0.width = Math.round(cW0 * s0); out0.height = Math.round(cH0 * s0);
+        var o0 = out0.getContext('2d');
+        o0.imageSmoothingEnabled = true;
+        o0.imageSmoothingQuality = 'high';
+        o0.scale(out0.width / cW0, out0.height / cH0);
+        if (crop0) o0.translate(-Math.round(rd.w * crop0.x), -Math.round(rd.h * crop0.y));
+        o0.translate(rd.w / 2, rd.h / 2);
+        o0.rotate(rot * Math.PI / 180);
+        o0.scale(state.geometry.flipH ? -1 : 1, state.geometry.flipV ? -1 : 1);
+        o0.drawImage(src0, -src0.width / 2, -src0.height / 2);
+        return out0;
+      }
+    }
     var tmp = document.createElement('canvas');
     tmp.width = rd.w; tmp.height = rd.h;
     var tctx = tmp.getContext('2d');
@@ -469,7 +534,7 @@
   }
   /* off-thread rendering for heavy effects (progressive enhancement) */
   var renderWorker = null, workerDisabled = false, workerBusy = false;
-  var workerToken = 0, workerPending = null, workerPendingGeo = null, workerInflightSnap = null;
+  var workerToken = 0, workerPending = null, workerPendingGeo = null, workerInflightSnap = null, workerInflightT0 = 0;
   /* Geometry snapshot taken when a worker request is created, so a finished
      frame can be painted honestly even if a newer request has since
      overwritten the live frame fields. */
@@ -502,6 +567,7 @@
   function dispatchWorker(req) {
     workerBusy = true;
     workerInflightSnap = req.frameSnap || null;
+    workerInflightT0 = req.t0 || performance.now();
     $('renderingChip').hidden = false;
     var copy = new Uint8ClampedArray(req.data);
     try {
@@ -540,6 +606,7 @@
         var midGeo = workerInflightSnap;
         globalCache = { key: midGeo.renderKey, data: midResult };
         drawRenderResult(midResult, midGeo);
+        noteRenderMs(performance.now() - workerInflightT0, false);
       }
       dispatchWorker(next);
       return;
@@ -553,6 +620,7 @@
     var geo = workerPendingGeo;
     workerPendingGeo = null;
     globalCache = { key: geo.renderKey, data: result };
+    noteRenderMs(performance.now() - workerInflightT0, false);
     drawRenderResult(result, geo);
   }
 
@@ -968,14 +1036,17 @@
 
     // Heavy effects go to the worker when available (UI stays responsive);
     // anything else — and any failure — renders synchronously on the spot.
+    // On slow devices the governor also routes ordinary renders to the
+    // worker once measured main-thread renders are sustainedly slow, so slider
+    // drags never block the UI thread on pixel work.
     var fxEff = info.engine.fx || {};
     var heavy = (fxEff.look || ((fxEff.bilateral > 0 || fxEff.halftone > 0) && width * height > 350000));
-    var wkr = heavy ? getRenderWorker() : null;
+    var wkr = (heavy || syncSlow) ? getRenderWorker() : null;
     if (wkr) {
       var token = ++workerToken;
       var req = {
         token: token, data: srcData.data, width: width, height: height,
-        preset: info.engine, smoothKey: smoothKey
+        preset: info.engine, smoothKey: smoothKey, t0: performance.now()
       };
       frame.renderKey = renderKey;
       req.frameSnap = snapFrame(frame);
@@ -990,6 +1061,7 @@
     workerToken++;
     workerPending = null;
 
+    var tSync0 = performance.now();
     var fxKey = [
       smoothKey, info.id,
       state.presetId === 'none' ? '' : (info.engine.fx ? JSON.stringify(info.engine.fx) : ''),
@@ -1006,6 +1078,7 @@
     var result = E.stageAdjust(fxCache.data, params);
     globalCache = { key: renderKey, data: result };
     drawRenderResult(result, frame);
+    noteRenderMs(performance.now() - tSync0, true);
   }
 
   /* ---------------- Accurate Preview (optional, off by default) ---------------- */
@@ -1637,13 +1710,18 @@
     thumbQueue = ids.slice();
     thumbTotal = ids.length; thumbDone = 0;
     updateRailStatus();
-    if (thumbTimer) clearTimeout(thumbTimer);
+    if (thumbTimer) { clearTimeout(thumbTimer); thumbTimer = null; }
+    if (thumbIdleId != null && window.cancelIdleCallback) { cancelIdleCallback(thumbIdleId); thumbIdleId = null; }
+    var scheduleStep = function (delay) {
+      if (window.requestIdleCallback) {
+        thumbIdleId = requestIdleCallback(function () { thumbIdleId = null; step(); }, { timeout: 300 });
+      } else thumbTimer = setTimeout(step, delay || 40);
+    };
     var step = function () {
-      if (interacting) { thumbTimer = setTimeout(step, 250); return; }
-      var n = 0;
-      while (thumbQueue.length && n < 2) {
+      if (interacting || workerBusy) { thumbTimer = setTimeout(step, 200); return; }
+      var slice0 = performance.now();
+      while (thumbQueue.length && performance.now() - slice0 < 8) {
         var id = thumbQueue.shift();
-        n++;
         try {
           if (id === 'none') {
             setThumb('none', thumbBaseCanvas.toDataURL('image/jpeg', 0.82));
@@ -1655,8 +1733,7 @@
         thumbDone++;
       }
       updateRailStatus();
-      if (thumbQueue.length) thumbTimer = setTimeout(step, 0);
-      else updateRailStatus();
+      if (thumbQueue.length) scheduleStep(40);
     };
     thumbTimer = setTimeout(step, 10);
   }

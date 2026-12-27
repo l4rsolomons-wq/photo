@@ -306,6 +306,15 @@
   function stageFx(src, presetFx, strength, ov, opts) {
     var w = src.width, h = src.height;
     var fx = resolveFx(presetFx, strength, ov);
+    // No stage would run: return the source untouched instead of copying it.
+    // (Conditions mirror the stage guards below exactly.)
+    var anyFx = (fx.look && fx.lookAmt > 0.001) || fx.bilateral > 0.001 || fx.smooth > 0.001 ||
+      (fx.posterizeLevels >= 2 && fx.posterizeAmt > 0.001) || (fx.pixelateSize >= 2 && fx.pixelateAmt > 0.001) ||
+      fx.mono > 0.001 || fx.sepia > 0.001 || fx.duotoneAmt > 0.001 || fx.tealOrange > 0.001 || fx.cross > 0.001 ||
+      fx.hdr > 0.001 || fx.neon > 0.001 || fx.colorPop > 0.001 || (fx.palette && fx.paletteAmt > 0.001) ||
+      fx.canvas > 0.001 || fx.paper > 0.001 || fx.blotch > 0.001 || fx.hatch > 0.001 || fx.lightLeak > 0.001 ||
+      fx.halftone > 0.001 || fx.edge > 0.001 || fx.sketch > 0.001;
+    if (!anyFx) return src;
     var cur = new Uint8ClampedArray(src.data);
     var i, x, y;
 
@@ -333,7 +342,11 @@
       if (smKey) sm = opts.smoothCache[smKey] || null;
       if (!sm) {
         sm = bilateral(cur, w, h, fx.bilateralIterations);
-        if (smKey) opts.smoothCache[smKey] = sm;
+        if (smKey) {
+          opts.smoothCache[smKey] = sm;
+          var ckeys = Object.keys(opts.smoothCache).filter(function (k) { return k !== '__look'; });
+          while (ckeys.length > 4) delete opts.smoothCache[ckeys.shift()];
+        }
       }
       blendInto(cur, sm, fx.bilateral);
     } else if (fx.smooth > 0.001) {
@@ -655,7 +668,6 @@
 
   function stageAdjust(img, p) {
     var w = img.width, h = img.height;
-    var cur = new Uint8ClampedArray(img.data);
     p = p || {};
     function val(k) { return p[k] || 0; }
 
@@ -682,6 +694,12 @@
       gainR !== 1 || gainG !== 1 || gainB !== 1 || balanceA !== 0 ||
       hiA !== 0 || shA !== 0 || whA !== 0 || blA !== 0;
     var hasSpatial = vigA !== 0 || noiseA > 0 || grainA > 0;
+    // Nothing to do: hand the input straight back (callers never mutate it
+    // on their no-op paths, and copy first whenever they do work).
+    if (!hasColour && !hasSpatial && !useHsl && val('sharpness') === 0 && val('clarity') === 0 &&
+        !(val('blur') > 0) && !(val('glow') > 0)) return img;
+    var cur = new Uint8ClampedArray(img.data);
+    var tonalOn = hiA !== 0 || shA !== 0 || whA !== 0 || blA !== 0 || fadeA !== 0;
 
     var x, y;
     if (hasColour || hasSpatial || useHsl) {
@@ -699,14 +717,16 @@
           g = (g - 128) * contrastF + 128;
           b = (b - 128) * contrastF + 128;
 
-          var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          var ln = clamp(lum / 255, 0, 1);
-
-          // tonal regions (Lightroom-style approximations)
-          var tonal = hiA * Math.pow(ln, 2) * 120 + whA * Math.pow(ln, 4) * 90
-                    + shA * Math.pow(1 - ln, 2) * 120 + blA * Math.pow(1 - ln, 4) * 100
-                    + fadeA * 42 * Math.pow(1 - ln, 2);
-          r += tonal; g += tonal; b += tonal;
+          // tonal regions (Lightroom-style approximations). When every tonal
+          // coefficient is zero the term is exactly 0, so skip the pow calls.
+          if (tonalOn) {
+            var lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            var ln = clamp(lum / 255, 0, 1);
+            var tonal = hiA * Math.pow(ln, 2) * 120 + whA * Math.pow(ln, 4) * 90
+                      + shA * Math.pow(1 - ln, 2) * 120 + blA * Math.pow(1 - ln, 4) * 100
+                      + fadeA * 42 * Math.pow(1 - ln, 2);
+            r += tonal; g += tonal; b += tonal;
+          }
 
           // temperature / tint / channel gains / colour balance
           r += temp * 0.55; b -= temp * 0.55; g += temp * 0.07;
