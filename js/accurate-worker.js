@@ -17,8 +17,8 @@
       var full = { data: new Uint8ClampedArray(msg.data), width: msg.width, height: msg.height };
       var out = globalThis.PhotoPipeline.render(full, msg.job);
       full = msg.data = null;
-      var w = msg.target.w, h = msg.target.h;
-      if (out.width !== w || out.height !== h) {
+      var w = msg.target && msg.target.w, h = msg.target && msg.target.h;
+      if (!msg.raw && w && (out.width !== w || out.height !== h)) {
         // gamma-space filtering, like the viewers that will scale the exported file
         out = globalThis.PhotoResize.resample(out, { sx: 0, sy: 0, sw: out.width, sh: out.height }, w, h, 'balanced');
       }
