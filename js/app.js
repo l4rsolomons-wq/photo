@@ -36,7 +36,7 @@
     try {
       var small = window.matchMedia('(max-width: 760px)').matches;
       var coarse = window.matchMedia('(pointer: coarse)').matches;
-      if (coarse && navigator.deviceMemory && navigator.deviceMemory <= 4) base = 950;
+      if (lowMemDevice()) base = 950;
       else if (small || (coarse && window.innerWidth < 1024)) base = 1100;
       else if (navigator.deviceMemory && navigator.deviceMemory <= 4) base = 1280;
     } catch (e) { /* older engines: fall through */ }
@@ -86,12 +86,17 @@
       if (interacting) { interacting = false; settleDragCap(); requestRender(); }
     }, true);
   });
-  /* Phones reporting ≤4 GB RAM get a capped working copy for very large
-     photos, so a 24 MP+ image cannot exhaust memory while editing. */
+  /* Phones with ≤4 GB RAM get a capped working copy for very large
+     photos, so a 24 MP+ image cannot exhaust memory while editing.
+     deviceMemory is NOT reported by several Android engines (older
+     WebView, vendor browsers): unknown on a touch phone must be treated
+     as low-memory — measured: hidden, a 24 MP photo stayed at full
+     6000px (96MB working canvas + pipeline copies) and OOM-killed the
+     renderer after minutes of editing on 4GB devices. */
   function lowMemDevice() {
     try {
-      return !!(window.matchMedia('(pointer: coarse)').matches &&
-        navigator.deviceMemory && navigator.deviceMemory <= 4);
+      if (!window.matchMedia('(pointer: coarse)').matches) return false;
+      return !(navigator.deviceMemory && navigator.deviceMemory > 4);
     } catch (e) { return false; }
   }
   function workingSize(w, h) {
@@ -177,6 +182,7 @@
   var globalCache = { key: null, data: null };  // render before local edits
   var maskCache = {};
   var smoothCache = {}; // bilateral results keyed by image+geometry+dims (strength-independent)
+  var approxCache = {}; // quarter-scale instant previews (see paintApproxPreview)
   var preEdit = null;
   var thumbCache = {};
   var thumbSourceCanvas = null;   // 320px source for thumbnails
@@ -977,6 +983,38 @@
     return frame;
   }
 
+  /* Instant feedback for worker-bound renders: run the same engine at
+     quarter scale on the spot (≈1/16 the pixels), upscale, and paint.
+     The worker result replaces it moments later. Without this, tapping
+     a heavy preset shows literally no change for ~1s+ on slow phones
+     (measured 1.2s at 4x CPU throttle) — users tap again, queue work,
+     and conclude the app is frozen. Skipped mid-drag (the worker snap
+     frame already paints the previous result there). */
+  function paintApproxPreview(frame, srcData, info, strength01, smoothKey) {
+    try {
+      var w = srcData.width, h = srcData.height;
+      if (w < 320 || h < 240) return;
+      var qw = Math.max(2, Math.round(w / 4)), qh = Math.max(2, Math.round(h / 4));
+      var srcC = document.createElement('canvas'); srcC.width = w; srcC.height = h;
+      srcC.getContext('2d').putImageData(new ImageData(srcData.data, w, h), 0, 0);
+      var qc = document.createElement('canvas'); qc.width = qw; qc.height = qh;
+      var qg = qc.getContext('2d');
+      qg.imageSmoothingEnabled = true; qg.imageSmoothingQuality = 'high';
+      qg.drawImage(srcC, 0, 0, qw, qh);
+      var small = { data: qg.getImageData(0, 0, qw, qh).data, width: qw, height: qh };
+      var fxSmall = E.stageFx(small, info.engine.fx, strength01, state.fx, {
+        smoothCache: approxCache, smoothKey: smoothKey + '|approx'
+      });
+      var resSmall = E.stageAdjust(fxSmall, E.buildParams(info.engine, strength01, state.manual, state.fx));
+      var rc = document.createElement('canvas'); rc.width = qw; rc.height = qh;
+      rc.getContext('2d').putImageData(new ImageData(resSmall.data, qw, qh), 0, 0);
+      var oc = document.createElement('canvas'); oc.width = w; oc.height = h;
+      var og = oc.getContext('2d');
+      og.imageSmoothingEnabled = true; og.imageSmoothingQuality = 'high';
+      og.drawImage(rc, 0, 0, w, h);
+      drawRenderResult({ data: og.getImageData(0, 0, w, h).data, width: w, height: h }, frame);
+    } catch (e) { /* approximation only: the worker result still lands */ }
+  }
   function renderNow() {
     if (!state.image) return;
     syncSource();
@@ -1052,8 +1090,13 @@
       req.frameSnap = snapFrame(frame);
       workerPendingGeo = frame;
       pendingBaseKey = photoKey;
-      if (workerBusy) { workerPending = req; return; }
-      dispatchWorker(req);
+      if (workerBusy) workerPending = req;
+      else dispatchWorker(req);
+      if (!interacting) {
+        paintApproxPreview(frame, srcData, info, strength01, smoothKey);
+        // the paint cleared pendingBaseKey; restore it while a job is owed
+        if (workerBusy || workerPending) pendingBaseKey = photoKey;
+      }
       return;
     }
     // Synchronous path: invalidate any in-flight worker result / queued request
@@ -2184,6 +2227,10 @@
   }
   function finalizeLoad(meta) {
     dismissWelcome(true);
+    /* Recycle the render worker per photo: its heap (cached bilateral
+       buffers, job copies) otherwise lives for the entire session. */
+    if (renderWorker) { try { renderWorker.terminate(); } catch (e) {} renderWorker = null; }
+    workerBusy = false; workerPending = null; workerPendingGeo = null; workerToken++;
     state.image = meta;
     // fresh edit session for the new photo
     state.presetId = 'none';
@@ -2221,7 +2268,7 @@
     if (state.cropMode) exitCropMode(false);
     past = []; future = [];
     fxCache = { key: null, data: null };
-    smoothCache = {};
+    smoothCache = {}; approxCache = {};
     document.querySelectorAll('.seg-btn[data-compare]').forEach(function (b) { b.classList.toggle('active', b.dataset.compare === 'off'); });
 
     showStage();
@@ -2411,16 +2458,26 @@
     if (studio) studio.exportChanged();
   }
   /* Full-resolution render of the current edit at w×h, as a canvas. */
-  function renderExportCanvas(dims, format) {
+  function exportPhotoPlan(dims) {
     var creative = state.creative;
     var framed = PC.visibleFrame(creative), frame = framed && framed.frame;
     var lay0 = outputLayout();
     var full = layoutFrame(lay0.outW, lay0.outH, frame);
     var k = dims.w / Math.round(full.W);
     var composed = creative.layers.some(function (l) { return l.visible; });
-    var photo = renderPhotoCanvas(composed && frame && full.W > lay0.outW
-      ? { w: Math.max(1, Math.round(lay0.outW * k)), h: Math.max(1, Math.round(lay0.outH * k)) }
-      : dims);
+    return {
+      dims: composed && frame && full.W > lay0.outW
+        ? { w: Math.max(1, Math.round(lay0.outW * k)), h: Math.max(1, Math.round(lay0.outH * k)) }
+        : dims,
+      composed: composed, frame: frame
+    };
+  }
+  function renderExportCanvas(dims, format) {
+    var pd = exportPhotoPlan(dims);
+    return composeExportCanvas(renderPhotoCanvas(pd.dims), dims, format, pd.composed, pd.frame);
+  }
+  function composeExportCanvas(photo, dims, format, composed, frame) {
+    var creative = state.creative;
     var out = photo;
     if (composed) {
       out = document.createElement('canvas');
@@ -2440,6 +2497,50 @@
       j.globalCompositeOperation = 'source-over';
     }
     return out;
+  }
+  /* The photo part of export, off the main thread when possible: the
+     one-shot Accurate worker runs the identical pipeline code and
+     returns raw pixels (raw:true skips its preview resample), so the
+     result is pixel-identical to the synchronous render — but a
+     multi-second full-resolution render no longer freezes the UI
+     behind the busy overlay (measured 39.8s frozen at 4x throttle).
+     Any failure falls back to the synchronous render. */
+  function renderPhotoCanvasAsync(photoDims, cb) {
+    var finished = false;
+    var finish = function (px) {
+      if (finished) return;
+      finished = true;
+      try { cb(px ? putCanvas(null, px) : renderPhotoCanvas(photoDims)); }
+      catch (e) { cb(null); }
+    };
+    if (typeof Worker === 'undefined' || !/^https?:$/.test(location.protocol)) { finish(null); return; }
+    var w;
+    try { w = new Worker('js/accurate-worker.js'); }
+    catch (e) { finish(null); return; }
+    w.onmessage = function (e) {
+      var msg = e.data || {};
+      try { w.terminate(); } catch (err) {}
+      if (msg.error || !msg.data) { finish(null); return; }
+      finish({ data: new Uint8ClampedArray(msg.data), width: msg.width, height: msg.height });
+    };
+    w.onerror = function () { try { w.terminate(); } catch (e) {} finish(null); };
+    var full;
+    try { full = canvasPixels(buildGeometryCanvas({})); }
+    catch (e) { try { w.terminate(); } catch (err) {} finish(null); return; }
+    try {
+      w.postMessage({
+        data: full.data.buffer, width: full.width, height: full.height,
+        job: photoJob(photoDims, state.retouch, state.hsl, state.lighting), raw: true
+      }, [full.data.buffer]);
+    } catch (e) { try { w.terminate(); } catch (err) {} finish(null); }
+  }
+  function renderExportCanvasAsync(dims, format, cb) {
+    var pd = exportPhotoPlan(dims);
+    renderPhotoCanvasAsync(pd.dims, function (photo) {
+      if (!photo) { cb(null); return; }
+      try { cb(composeExportCanvas(photo, dims, format, pd.composed, pd.frame)); }
+      catch (e) { cb(null); }
+    });
   }
   /* Everything the pipeline needs to know about the edit, as plain data: the
      Accurate Preview worker receives this same object. */
@@ -2510,9 +2611,9 @@
     closeExport();
     showBusy('Rendering at full resolution (' + dims.w + ' × ' + dims.h + ')…');
     setTimeout(function () {
-      try {
-        accurate.suspend();                 // do not hold two full renders in memory
-        var out = renderExportCanvas(dims, format);
+      accurate.suspend();                 // do not hold two full renders in memory
+      renderExportCanvasAsync(dims, format, function (out) {
+        if (!out) { hideBusy(); toast('Export failed — rendering ran out of memory. Please close other tabs/apps and try again.'); return; }
         requestRender();                    // Accurate Preview picks up again
         var done = function (blob, url, ext, mimeNote) {
           hideBusy();
@@ -2572,10 +2673,7 @@
           var ext2 = format === 'image/png' ? 'png' : (format === 'image/webp' ? 'webp' : 'jpg');
           done(null, out.toDataURL(format, quality), ext2, '');
         }
-      } catch (err) {
-        hideBusy();
-        toast('Export failed: ' + (err && err.message ? err.message : 'unknown error'));
-      }
+      });
     }, 60);
   });
 

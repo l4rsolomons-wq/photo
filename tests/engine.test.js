@@ -346,7 +346,7 @@ check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, '
 /* ---- service worker static audit ---- */
 {
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
-  check('sw cache version v19', /prism-v22/.test(sw));
+  check('sw cache version v23', /prism-v23/.test(sw));
   check('sw precaches app shell', ['./', './index.html', './css/styles.css', './js/engine.js', './js/looks.js', './js/enhance.js', './js/resize.js', './js/studio.js', './js/presets.js', './js/worker.js', './manifest.webmanifest'].every(a => sw.includes("'" + a + "'")));
   check('sw handles SKIP_WAITING', sw.includes('SKIP_WAITING'));
   const installBlock = sw.split('message')[0];
@@ -361,6 +361,17 @@ check('sketch is bright paper', mean(outputs.get('sketch-effect').data) > 150, '
   E.render(big, PP.get('oil-painting'), 100, E.defaultParams(), {});
   const dt = Date.now() - t0;
   check('oil painting 800x533 renders (' + dt + 'ms)', dt < 8000);
+}
+
+// no-op fast paths: untouched input comes straight back (identity), work still copies
+{
+  const img = makeImage(24, 16);
+  check('stageFx empty fx returns input untouched', E.stageFx(img, {}, 1, {}) === img);
+  check('stageAdjust zero params returns input untouched', E.stageAdjust(img, E.defaultParams()) === img);
+  check('stageAdjust with work still copies', E.stageAdjust(img, Object.assign(E.defaultParams(), { exposure: 20 })) !== img);
+  check('stageFx with work still copies', E.stageFx(img, { mono: 50 }, 1, {}) !== img);
+  // light-leak-only fx (a stage some presets use alone) must not be skipped
+  check('stageFx lightLeak-only still runs', E.stageFx(img, { lightLeak: 80 }, 1, {}) !== img);
 }
 
 console.log(failures === 0 ? '\nALL TESTS PASSED' : '\n' + failures + ' FAILURES');
