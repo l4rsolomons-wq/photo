@@ -2859,7 +2859,7 @@
         document.body.classList.remove('sheet-collapsed', 'sheet-tall');
         document.querySelectorAll('.sheet-expand').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
       }
-      var maxH = Math.max(200, Math.min(Math.round(window.innerHeight * 0.46), window.innerHeight - 300));
+      var maxH = Math.max(210, Math.min(Math.round(window.innerHeight * 0.54), window.innerHeight - 260));
       dragH = Math.min(maxH, Math.max(120, Math.round(dragStartH - dy)));
       document.body.style.setProperty('--sheet-h', dragH + 'px');
     });
